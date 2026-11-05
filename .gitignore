@@ -1,0 +1,6 @@
+bin/
+obj/
+*.user
+
+# Reference project, local only
+YAOCTRI/

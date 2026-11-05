@@ -1,0 +1,152 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Windows.Forms;
+using OfficeInstaller.Core;
+
+namespace OfficeInstaller
+{
+    /// <summary>Visible only while downloading; hidden during installation.</summary>
+    public sealed class ProgressForm : Form
+    {
+        private readonly ProgressBar _bar;
+        private readonly Label _title;
+        private readonly Label _detail;
+        private readonly Label _speed;
+        private readonly Label _file;
+        private readonly Label _mode;
+
+        public ProgressForm(string version)
+        {
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "Office 安装器 - 下载";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterScreen;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ControlBox = false;
+            ShowInTaskbar = true;
+            ClientSize = new Size(560, 205);
+            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
+
+            _title = new Label();
+            _title.Text = "正在下载 Office " + version;
+            _title.Location = new Point(18, 16);
+            _title.AutoSize = true;
+            Controls.Add(_title);
+
+            _bar = new ProgressBar();
+            _bar.Location = new Point(18, 48);
+            _bar.Width = 524;
+            _bar.Height = 24;
+            _bar.Minimum = 0;
+            _bar.Maximum = 1000;
+            _bar.Style = ProgressBarStyle.Continuous;
+            Controls.Add(_bar);
+
+            _detail = new Label();
+            _detail.Text = "准备中...";
+            _detail.Location = new Point(18, 84);
+            _detail.Width = 340;
+            Controls.Add(_detail);
+
+            _speed = new Label();
+            _speed.Text = "速度: --";
+            _speed.Location = new Point(370, 84);
+            _speed.Width = 172;
+            _speed.TextAlign = ContentAlignment.TopRight;
+            Controls.Add(_speed);
+
+            _mode = new Label();
+            _mode.Text = string.Empty;
+            _mode.Location = new Point(300, 16);
+            _mode.Width = 242;
+            _mode.TextAlign = ContentAlignment.TopRight;
+            _mode.ForeColor = Color.DimGray;
+            Controls.Add(_mode);
+
+            _file = new Label();
+            _file.Text = string.Empty;
+            _file.Location = new Point(18, 116);
+            _file.Width = 524;
+            _file.Height = 40;
+            _file.AutoEllipsis = true;
+            _file.ForeColor = Color.DimGray;
+            Controls.Add(_file);
+
+            LinkLabel author = new LinkLabel();
+            author.Text = "© 2026 ASYS科技  |  B站主页";
+            author.Location = new Point(18, 164);
+            author.AutoSize = true;
+            author.LinkClicked += delegate
+            {
+                try
+                {
+                    ProcessStartInfo info = new ProcessStartInfo("https://space.bilibili.com/1052798387");
+                    info.UseShellExecute = true;
+                    Process.Start(info);
+                }
+                catch
+                {
+                    // Ignore shell failures.
+                }
+            };
+            Controls.Add(author);
+
+            try
+            {
+                this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            }
+            catch
+            {
+                // Keep default icon.
+            }
+        }
+
+        public void Report(DownloadProgress progress)
+        {
+            if (progress == null || IsDisposed || Disposing)
+            {
+                return;
+            }
+
+            if (InvokeRequired)
+            {
+                try
+                {
+                    BeginInvoke(new Action<DownloadProgress>(Report), progress);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Form is closing.
+                }
+                return;
+            }
+
+            if (progress.TotalKnown && progress.TotalBytes > 0)
+            {
+                double percent = progress.BytesDownloaded * 100.0 / progress.TotalBytes;
+                if (percent > 100.0)
+                {
+                    percent = 100.0;
+                }
+                int value = (int)Math.Round(percent * 10.0);
+                _bar.Style = ProgressBarStyle.Continuous;
+                _bar.Value = Math.Max(0, Math.Min(1000, value));
+                _detail.Text = C2RDownloader.FormatSize(progress.BytesDownloaded) + " / " +
+                               C2RDownloader.FormatSize(progress.TotalBytes) +
+                               "  (" + percent.ToString("0.0") + "%)";
+            }
+            else
+            {
+                _bar.Style = ProgressBarStyle.Marquee;
+                _detail.Text = C2RDownloader.FormatSize(progress.BytesDownloaded);
+            }
+
+            _speed.Text = "速度: " + C2RDownloader.FormatSize((long)progress.BytesPerSecond) + "/s";
+            _file.Text = progress.CurrentFile ?? string.Empty;
+            _mode.Text = progress.Mode ?? string.Empty;
+        }
+    }
+}
