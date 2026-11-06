@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
@@ -198,6 +199,11 @@ namespace OfficeInstaller
                         streaming = true;
                     }
                 }
+                catch (OperationCanceledException)
+                {
+                    log.Info("用户取消下载");
+                    return 0;
+                }
                 catch (Exception ex)
                 {
                     log.Error("下载失败", ex);
@@ -304,6 +310,7 @@ namespace OfficeInstaller
             }
             finally
             {
+                ProcessTracker.KillAll();
                 ConsoleHelper.Detach();
             }
         }
@@ -337,29 +344,33 @@ namespace OfficeInstaller
 
         private static C2RSource DownloadFullWithProgress(InstallConfig cfg, string version, Logger log)
         {
-            return RunWithProgress(cfg, version, delegate(Action<DownloadProgress> progress)
+            return RunWithProgress(cfg, version,
+                delegate(Action<DownloadProgress> progress, CancellationToken token)
             {
-                return C2RDownloader.Ensure(cfg, version, log, progress);
+                return C2RDownloader.Ensure(cfg, version, log, progress, token);
             });
         }
 
         private static string DownloadBootstrapWithProgress(InstallConfig cfg, string version, Logger log)
         {
-            return RunWithProgress(cfg, version, delegate(Action<DownloadProgress> progress)
+            return RunWithProgress(cfg, version,
+                delegate(Action<DownloadProgress> progress, CancellationToken token)
             {
-                return C2RDownloader.EnsureBootstrap(cfg, version, log, progress);
+                return C2RDownloader.EnsureBootstrap(cfg, version, log, progress, token);
             });
         }
 
         private static T RunWithProgress<T>(
-            InstallConfig cfg, string version, Func<Action<DownloadProgress>, T> action)
+            InstallConfig cfg, string version,
+            Func<Action<DownloadProgress>, CancellationToken, T> action)
         {
             if (!cfg.ShowProgress)
             {
-                return action(null);
+                return action(null, CancellationToken.None);
             }
 
-            using (ProgressForm form = new ProgressForm(version))
+            using (CancellationTokenSource cts = new CancellationTokenSource())
+            using (ProgressForm form = new ProgressForm(version, cts))
             {
                 T result = default(T);
                 Exception error = null;
@@ -371,7 +382,9 @@ namespace OfficeInstaller
                     {
                         try
                         {
-                            result = action(delegate(DownloadProgress progress) { form.Report(progress); });
+                            result = action(
+                                delegate(DownloadProgress progress) { form.Report(progress); },
+                                cts.Token);
                         }
                         catch (Exception ex)
                         {
@@ -399,6 +412,10 @@ namespace OfficeInstaller
                 if (task != null)
                 {
                     try { task.Wait(); } catch { }
+                }
+                if (form.Cancelled)
+                {
+                    throw new OperationCanceledException();
                 }
                 if (error != null)
                 {

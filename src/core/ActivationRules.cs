@@ -13,7 +13,7 @@ namespace OfficeInstaller.Core
     {
         // Office volume SKUs: ProPlus2024Volume, Standard2021Volume, ProPlusVolume (2016), ...
         private static readonly Regex LtscProductPattern = new Regex(
-            @"^(ProPlus|Standard|Mondo|ProjectPro|ProjectStd|VisioPro|VisioStd)(SPLA)?(2019|2021|2024)?Volume$",
+            @"^(ProPlus|Standard|Mondo|ProjectPro|ProjectStd|VisioPro|VisioStd|Word|Excel|PowerPoint|Outlook|Access|Publisher|OneNote)(SPLA)?(2019|2021|2024)?Volume$",
             RegexOptions.IgnoreCase);
 
         // Fallback: OSPP output like "Office21ProPlus2021VL_KMS_Client edition".

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Threading;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
 
@@ -15,9 +16,14 @@ namespace OfficeInstaller
         private readonly Label _speed;
         private readonly Label _file;
         private readonly Label _mode;
+        private readonly CancellationTokenSource _cts;
+        private readonly Button _cancel;
 
-        public ProgressForm(string version)
+        public bool Cancelled { get; private set; }
+
+        public ProgressForm(string version, CancellationTokenSource cts = null)
         {
+            _cts = cts;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Office 安装器 - 下载";
@@ -74,6 +80,22 @@ namespace OfficeInstaller
             _file.AutoEllipsis = true;
             _file.ForeColor = Color.DimGray;
             Controls.Add(_file);
+
+            _cancel = new Button();
+            _cancel.Text = "取消下载";
+            _cancel.Location = new Point(430, 158);
+            _cancel.Size = new Size(112, 30);
+            _cancel.Click += delegate
+            {
+                Cancelled = true;
+                _cancel.Enabled = false;
+                _cancel.Text = "正在取消…";
+                if (_cts != null)
+                {
+                    _cts.Cancel();
+                }
+            };
+            Controls.Add(_cancel);
 
             LinkLabel author = new LinkLabel();
             author.Text = "© 2026 ASYS科技  |  B站主页";

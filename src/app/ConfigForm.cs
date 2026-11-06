@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
 
@@ -11,6 +13,11 @@ namespace OfficeInstaller
     /// <summary>Configuration window shown when the INI is missing or invalid.</summary>
     public sealed class ConfigForm : Form
     {
+        private const int EmSetCueBanner = 0x1501;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+
         private sealed class Choice
         {
             public readonly string Text;
@@ -35,12 +42,13 @@ namespace OfficeInstaller
         private readonly ComboBox _platform;
         private readonly ComboBox _channel;
         private readonly ComboBox _arch;
+        private readonly ComboBox _kind;
         private readonly ComboBox _type;
         private readonly ComboBox _product;
         private readonly ComboBox _language;
         private readonly CheckedListBox _extraLanguages;
         private readonly TextBox _version;
-        private readonly CheckBox _autoVersion;
+        private readonly Label _versionStatus;
         private readonly CheckedListBox _components;
         private TableLayoutPanel _table;
         private int _componentsRow = -1;
@@ -60,6 +68,7 @@ namespace OfficeInstaller
         private readonly CheckBox _showKey;
         private readonly CheckBox _saveKey;
         private readonly Button _saveButton;
+        private readonly Panel _quickBar;
 
         private static readonly string[] AllComponents =
         {
@@ -72,8 +81,8 @@ namespace OfficeInstaller
         private bool _updatingLanguages;
         private string _lastPrimaryLanguage;
         private List<ProductEntry> _typeProducts = new List<ProductEntry>();
-        private string _versionAutoValue = string.Empty;
-        private string _versionStash = string.Empty;
+        private string _latestVersion;
+        private string _latestVersionChannel;
         private bool _versionEdited;
         private bool _versionFromIni;
         private bool _visioAvailable;
@@ -91,13 +100,14 @@ namespace OfficeInstaller
             _source = source.Clone();
             SavePath = ChooseSavePath(iniPath);
 
-            Text = "Office 安装器 v" + Application.ProductVersion + " - 配置";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            Text = "Office 安装器 v" + DisplayVersion() + " - 配置";
+            FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
-            MaximizeBox = false;
+            MaximizeBox = true;
             MinimizeBox = false;
             ShowInTaskbar = true;
-            ClientSize = new Size(760, 760);
+            MinimumSize = new Size(680, 400);
+            ClientSize = new Size(760, 600);
             AutoScroll = false;
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
 
@@ -148,7 +158,13 @@ namespace OfficeInstaller
             FillArchItems(source.Arch);
             AddRow(table, ref row, "架构", _arch);
 
-            // 3. Product type (Microsoft 365 / Office years / Mondo).
+            // 3. Suite or single-product mode.
+            _kind = NewCombo(false);
+            _kind.Items.Add(new Choice("套件", "Suite"));
+            _kind.Items.Add(new Choice("单个产品", "Single"));
+            AddRow(table, ref row, "产品类别", _kind);
+
+            // 4. Product type / year (Microsoft 365 / Office years / Mondo).
             _type = NewCombo(false);
             AddRow(table, ref row, "产品类型", _type);
 
@@ -236,43 +252,27 @@ namespace OfficeInstaller
 
             _version = NewText(source.Version);
             _version.Width = 220;
+            _version.HandleCreated += delegate
+            {
+                SendMessage(_version.Handle, EmSetCueBanner, new IntPtr(1), "自动获取最新版本");
+            };
             _versionFromIni = !string.IsNullOrWhiteSpace(source.Version);
 
-            _autoVersion = new CheckBox();
-            _autoVersion.Text = "自动使用最新版本（不固定）";
-            _autoVersion.AutoSize = true;
-            _autoVersion.CheckedChanged += delegate
+            _versionStatus = new Label();
+            _versionStatus.AutoSize = true;
+            _versionStatus.ForeColor = Color.Gray;
+            _versionStatus.Margin = new Padding(8, 6, 0, 0);
+            if (_versionFromIni)
             {
-                _settingVersion = true;
-                try
-                {
-                    if (_autoVersion.Checked)
-                    {
-                        _versionStash = _version.Text;
-                        _version.Text = string.Empty;
-                        _version.Enabled = false;
-                    }
-                    else
-                    {
-                        _version.Enabled = true;
-                        _version.Text = _versionStash;
-                    }
-                }
-                finally
-                {
-                    _settingVersion = false;
-                }
-
-                if (!_autoVersion.Checked && string.IsNullOrWhiteSpace(_version.Text))
-                {
-                    UpdateVersionDefault(true);
-                }
-            };
+                _versionStatus.Text = "手动指定";
+                _versionStatus.ForeColor = Color.DimGray;
+            }
 
             FlowLayoutPanel versionPanel = new FlowLayoutPanel();
             versionPanel.AutoSize = true;
+            versionPanel.WrapContents = true;
             versionPanel.Controls.Add(_version);
-            versionPanel.Controls.Add(_autoVersion);
+            versionPanel.Controls.Add(_versionStatus);
             AddRow(table, ref row, "固定版本", versionPanel);
 
             _components = new CheckedListBox();
@@ -388,6 +388,8 @@ namespace OfficeInstaller
             {
                 _kmsHost.Enabled = _kmsEnabled.Checked;
                 _kmsPort.Enabled = _kmsEnabled.Checked;
+                _productKey.Enabled = _kmsEnabled.Checked;
+                _saveKey.Enabled = _kmsEnabled.Checked;
             };
             AddRow(table, ref row, "激活", kmsPanel);
 
@@ -479,6 +481,41 @@ namespace OfficeInstaller
 
             Controls.Add(buttons);
 
+            // Quick actions live at the very top of the window, above the
+            // scrollable settings area.
+            Panel quickBar = new Panel();
+            _quickBar = quickBar;
+            quickBar.Dock = DockStyle.Top;
+            quickBar.Height = 76;
+            quickBar.Padding = new Padding(14, 10, 14, 8);
+
+            TableLayoutPanel quickLayout = new TableLayoutPanel();
+            quickLayout.Dock = DockStyle.Fill;
+            quickLayout.ColumnCount = 2;
+            quickLayout.RowCount = 1;
+            quickLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            quickLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            quickLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            Button threeApps = new Button();
+            threeApps.Text = "看不懂，我只想用三件套";
+            threeApps.Dock = DockStyle.Fill;
+            threeApps.Margin = new Padding(0, 0, 6, 0);
+            threeApps.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
+            threeApps.Click += delegate { ApplyThreeAppPreset(); };
+
+            Button keyButton = new Button();
+            keyButton.Text = "我有密钥，帮我选择适合的版本";
+            keyButton.Dock = DockStyle.Fill;
+            keyButton.Margin = new Padding(6, 0, 0, 0);
+            keyButton.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
+            keyButton.Click += delegate { PromptForKey(); };
+
+            quickLayout.Controls.Add(threeApps, 0, 0);
+            quickLayout.Controls.Add(keyButton, 1, 0);
+            quickBar.Controls.Add(quickLayout);
+            Controls.Add(quickBar);
+
             InitializeProductSelection();
             WireSelectionEvents();
 
@@ -487,6 +524,8 @@ namespace OfficeInstaller
                 if (!_filtering && !_settingVersion)
                 {
                     _versionEdited = true;
+                    _versionStatus.Text = "手动指定";
+                    _versionStatus.ForeColor = Color.DimGray;
                 }
             };
 
@@ -507,6 +546,8 @@ namespace OfficeInstaller
 
             AcceptButton = _saveButton.Enabled ? _saveButton : once;
             CancelButton = cancel;
+
+            Shown += delegate { FitWindow(); StartVersionLookup(); };
         }
 
         private void FillChannelItems(string preferred)
@@ -605,17 +646,43 @@ namespace OfficeInstaller
 
         private void FillTypeItems(string preferred)
         {
-            string[] types = PlatformCatalog.AvailableTypes(SelectedPlatform());
-            string target = preferred;
-
-            if (string.IsNullOrEmpty(target) || string.Equals(target, CustomType, StringComparison.Ordinal))
+            string kind = SelectedKind();
+            List<string> types = new List<string>();
+            if (kind == "Single")
             {
-                target = CustomType;
+                foreach (string year in ProductCatalog.SingleYears)
+                {
+                    string type = ProductCatalog.TypeForYear(year);
+                    if (PlatformCatalog.SupportsType(SelectedPlatform(), type))
+                    {
+                        types.Add(type);
+                    }
+                }
             }
-            else if (!Contains(types, target))
+            else
             {
-                // The product exists, but this platform does not support its type.
-                target = CustomType;
+                types.AddRange(PlatformCatalog.AvailableTypes(SelectedPlatform()));
+            }
+
+            string target = preferred;
+            if (kind == "Single")
+            {
+                if (string.IsNullOrEmpty(target) || !Contains(types.ToArray(), target))
+                {
+                    target = types.Count > 0 ? types[0] : null;
+                }
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(target) || string.Equals(target, CustomType, StringComparison.Ordinal))
+                {
+                    target = CustomType;
+                }
+                else if (!Contains(types.ToArray(), target))
+                {
+                    // The product exists, but this platform does not support its type.
+                    target = CustomType;
+                }
             }
 
             _type.Items.Clear();
@@ -623,8 +690,14 @@ namespace OfficeInstaller
             {
                 _type.Items.Add(type);
             }
-            _type.Items.Add(CustomType);
-            _type.SelectedItem = target;
+            if (kind != "Single")
+            {
+                _type.Items.Add(CustomType);
+            }
+            if (!string.IsNullOrEmpty(target))
+            {
+                _type.SelectedItem = target;
+            }
         }
 
         private void RebuildArchItems()
@@ -648,7 +721,25 @@ namespace OfficeInstaller
             {
                 string current = SelectedType();
                 string preferred = current;
-                if (string.Equals(current, CustomType, StringComparison.Ordinal))
+                if (SelectedKind() == "Single")
+                {
+                    bool valid = false;
+                    foreach (string year in ProductCatalog.SingleYears)
+                    {
+                        string type = ProductCatalog.TypeForYear(year);
+                        if (PlatformCatalog.SupportsType(SelectedPlatform(), type) &&
+                            string.Equals(type, current, StringComparison.OrdinalIgnoreCase))
+                        {
+                            valid = true;
+                            break;
+                        }
+                    }
+                    if (!valid)
+                    {
+                        preferred = string.Empty;
+                    }
+                }
+                else if (string.Equals(current, CustomType, StringComparison.Ordinal))
                 {
                     preferred = CustomType;
                 }
@@ -671,6 +762,7 @@ namespace OfficeInstaller
             {
                 SelectChoice(_platform, _source.Platform, PlatformCatalog.DetectedPlatformName());
                 FillArchItems(_source.Arch);
+                SelectChoice(_kind, ProductCatalog.IsSingle(_source.Product) ? "Single" : "Suite", "Suite");
                 FillTypeItems(ProductCatalog.TypeOf(_source.Product) ?? CustomType);
                 RebuildProductItems(_source.Product);
             }
@@ -685,6 +777,10 @@ namespace OfficeInstaller
             SelectChoice(_channel, aligned, "Current");
 
             RebuildComponents(_source.ExcludedApps);
+            if (ProductCatalog.IsSingle(_source.Product) && _source.SingleApps.Count > 0)
+            {
+                ForceComponents(_source.SingleApps.ToArray());
+            }
             UpdateAddonRows();
             UpdateVersionDefault(false);
         }
@@ -773,6 +869,26 @@ namespace OfficeInstaller
                     UpdateVersionDefault();
                 }
             };
+
+            _kind.SelectedIndexChanged += delegate
+            {
+                if (_filtering)
+                {
+                    return;
+                }
+                RebuildChannelItems();
+                RebuildTypeItems();
+                RebuildProductItems(string.Empty);
+                ApplyRecommendedChannel();
+                RebuildComponents(_source.ExcludedApps);
+                UpdateAddonRows();
+                UpdateVersionDefault(true);
+            };
+        }
+
+        private string SelectedKind()
+        {
+            return ChoiceValue(_kind, "Suite");
         }
 
         private string SelectedPlatform()
@@ -799,7 +915,8 @@ namespace OfficeInstaller
         private void RebuildProductItems(string preferredId)
         {
             string type = SelectedType();
-            if (string.Equals(type, CustomType, StringComparison.Ordinal))
+            string kind = SelectedKind();
+            if (kind == "Suite" && string.Equals(type, CustomType, StringComparison.Ordinal))
             {
                 _typeProducts = new List<ProductEntry>();
                 ResetProducts();
@@ -807,7 +924,22 @@ namespace OfficeInstaller
                 return;
             }
 
-            _typeProducts = ProductCatalog.ByType(type);
+            List<ProductEntry> matching = new List<ProductEntry>();
+            foreach (ProductEntry entry in ProductCatalog.ByType(type))
+            {
+                if (kind == "Single")
+                {
+                    if (entry.IsSingle)
+                    {
+                        matching.Add(entry);
+                    }
+                }
+                else if (!entry.IsSingle && !entry.IsIndividualSku)
+                {
+                    matching.Add(entry);
+                }
+            }
+            _typeProducts = matching;
             ResetProducts();
 
             ProductEntry match = FindIn(_typeProducts, preferredId);
@@ -910,18 +1042,19 @@ namespace OfficeInstaller
         /// <summary>Grows the dialog to fit its rows, capped by the screen.</summary>
         private void FitWindow()
         {
-            if (_table == null || _table.IsDisposed)
+            if (_table == null || _table.IsDisposed ||
+                WindowState == FormWindowState.Maximized)
             {
                 return;
             }
 
             int width = ClientSize.Width;
             int content = _table.GetPreferredSize(new Size(width, 0)).Height;
-            int desired = content + 52;
+            int desired = content + 52 + (_quickBar == null ? 0 : _quickBar.Height);
             int max;
             try
             {
-                max = Screen.FromControl(this).WorkingArea.Height - 60;
+                max = Screen.FromControl(this).WorkingArea.Height - 40;
             }
             catch
             {
@@ -943,40 +1076,114 @@ namespace OfficeInstaller
 
         private void UpdateVersionDefault(bool ignoreIni = false)
         {
-            if (_autoVersion.Checked)
-            {
-                return;
-            }
             if (_versionEdited || (_versionFromIni && !ignoreIni))
             {
                 return;
             }
 
-            string value = DefaultVersion();
-            _versionAutoValue = value;
             _versionFromIni = false;
+            _latestVersion = null;
+            _latestVersionChannel = null;
             _settingVersion = true;
             try
             {
-                _version.Text = value;
+                _version.Text = string.Empty;
             }
             finally
             {
                 _settingVersion = false;
             }
+            _versionStatus.Text = string.Empty;
+            _versionStatus.ForeColor = Color.Gray;
+            if (IsHandleCreated)
+            {
+                StartVersionLookup();
+            }
         }
 
-        private string DefaultVersion()
+        private string CurrentChannelFfn()
+        {
+            string canonical;
+            string ffn;
+            C2RConstants.ResolveChannel(ChoiceValue(_channel, "Current"), out canonical, out ffn);
+            return ffn;
+        }
+
+        private string SnapshotVersionFor(string ffn)
         {
             if (SelectedPlatform() == PlatformCatalog.PlatformWin7)
             {
                 return PlatformCatalog.Win7FrozenBuild;
             }
-
-            string canonical;
-            string ffn;
-            C2RConstants.ResolveChannel(ChoiceValue(_channel, "Current"), out canonical, out ffn);
             return PlatformCatalog.KnownLatestBuild(ffn);
+        }
+
+        /// <summary>
+        /// Background lookup; the window must stay responsive and must not
+        /// show a modal warning when the machine is offline.
+        /// </summary>
+        private void StartVersionLookup()
+        {
+            if (_versionEdited || _versionFromIni)
+            {
+                return;
+            }
+            if (SelectedPlatform() == PlatformCatalog.PlatformWin7)
+            {
+                _versionStatus.Text = "Windows 7 固定使用 " + PlatformCatalog.Win7FrozenBuild;
+                _versionStatus.ForeColor = Color.Gray;
+                return;
+            }
+
+            string ffn = CurrentChannelFfn();
+            _versionStatus.Text = "正在获取最新版本…";
+            _versionStatus.ForeColor = Color.Gray;
+
+            Task.Run(delegate
+            {
+                string latest = null;
+                try
+                {
+                    latest = C2RVersion.GetLatestBuild(ffn, Logger.Disabled(), 10);
+                }
+                catch
+                {
+                    // Offline or blocked: snapshot is used below.
+                }
+
+                try
+                {
+                    if (IsDisposed || !IsHandleCreated)
+                    {
+                        return;
+                    }
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (_versionEdited || !string.Equals(CurrentChannelFfn(), ffn, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return;
+                        }
+                        if (VersionPinning.IsBuild(latest))
+                        {
+                            _latestVersion = latest;
+                            _latestVersionChannel = ffn;
+                            _versionStatus.Text = "已获取 " + latest;
+                            _versionStatus.ForeColor = Color.ForestGreen;
+                        }
+                        else
+                        {
+                            _latestVersion = null;
+                            _latestVersionChannel = ffn;
+                            _versionStatus.Text = "离线，将使用快照 " + SnapshotVersionFor(ffn);
+                            _versionStatus.ForeColor = Color.Gray;
+                        }
+                    }));
+                }
+                catch
+                {
+                    // Form may be closing.
+                }
+            });
         }
 
         /// <summary>
@@ -1000,37 +1207,82 @@ namespace OfficeInstaller
 
         private void PinVersion(InstallConfig config)
         {
-            if (_autoVersion.Checked)
-            {
-                config.Version = string.Empty;
-                return;
-            }
-
             string explicitVersion = (_versionEdited || _versionFromIni)
                 ? _version.Text.Trim()
                 : string.Empty;
+            if (VersionPinning.IsBuild(explicitVersion))
+            {
+                config.Version = explicitVersion;
+                return;
+            }
+            if (SelectedPlatform() == PlatformCatalog.PlatformWin7)
+            {
+                config.Version = PlatformCatalog.Win7FrozenBuild;
+                return;
+            }
 
+            if (VersionPinning.IsBuild(_latestVersion) &&
+                string.Equals(_latestVersionChannel, config.ChannelFfn, StringComparison.OrdinalIgnoreCase))
+            {
+                config.Version = _latestVersion;
+                return;
+            }
+
+            // No live result yet: use the bundled snapshot silently. Offline
+            // must not produce a modal warning or block saving.
             string warning;
             config.Version = VersionPinning.Resolve(
                 config.Platform,
                 config.ChannelFfn,
                 false,
-                explicitVersion,
-                delegate(string ffn)
-                {
-                    return C2RVersion.GetLatestBuild(ffn, Logger.Disabled(), 15);
-                },
+                string.Empty,
+                null,
                 out warning);
-
-            if (!string.IsNullOrEmpty(warning))
-            {
-                config.Warnings.Add(warning);
-            }
         }
 
         private void RebuildComponents(List<string> excluded)
         {
             ProductEntry entry = CurrentProduct();
+            if (entry != null && entry.IsSingle)
+            {
+                string[] singleApps = entry.Apps;
+                if (singleApps == null || singleApps.Length == 0)
+                {
+                    _components.Items.Clear();
+                    SetComponentRowVisible(false);
+                    return;
+                }
+
+                SetComponentRowVisible(true);
+                HashSet<string> knownSingle = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (object item in _components.Items)
+                {
+                    knownSingle.Add(item.ToString());
+                }
+                HashSet<string> checkedSingle = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (object item in _components.CheckedItems)
+                {
+                    checkedSingle.Add(item.ToString());
+                }
+
+                _components.BeginUpdate();
+                try
+                {
+                    _components.Items.Clear();
+                    foreach (string app in singleApps)
+                    {
+                        bool isChecked = knownSingle.Contains(app) ? checkedSingle.Contains(app) : true;
+                        _components.Items.Add(app, isChecked);
+                    }
+                }
+                finally
+                {
+                    _components.EndUpdate();
+                }
+                _components.Enabled = true;
+                return;
+            }
+
             // Custom / unknown product IDs keep the full component list.
             string[] apps = entry == null ? AllComponents : entry.Apps;
 
@@ -1190,6 +1442,144 @@ namespace OfficeInstaller
             }
         }
 
+        /// <summary>
+        /// Applies the "three core apps" preset and asks before installing.
+        /// </summary>
+        private void ApplyThreeAppPreset()
+        {
+            QuickPreset preset = QuickSetup.ThreeAppSuite(SelectedPlatform());
+            ProductEntry entry = ProductCatalog.Find(preset.Product);
+            string productName = entry != null ? entry.Name : preset.Product;
+
+            _filtering = true;
+            try
+            {
+                SelectChoice(_kind, "Suite", "Suite");
+                FillTypeItems(preset.Type);
+                _type.SelectedItem = preset.Type;
+                RebuildProductItems(preset.Product);
+                SelectChoice(_channel, preset.Channel, "Current");
+                RebuildComponents(preset.ExcludedApps);
+                ForceComponents(QuickSetup.ThreeApps);
+                _visio.Checked = false;
+                _project.Checked = false;
+                SelectChoice(_downloadMode, "DownloadThenInstall", "Auto");
+                UpdateAddonRows();
+
+                _versionEdited = false;
+                _versionFromIni = false;
+                UpdateVersionDefault(true);
+            }
+            finally
+            {
+                _filtering = false;
+            }
+
+            DialogResult answer = MessageBox.Show(
+                this,
+                "将安装：" + productName + "\r\n" +
+                "组件：Word、Excel、PowerPoint\r\n" +
+                "安装方式：先下载完整安装包，再安装\r\n\r\n" +
+                "提醒：Office 不是免费软件，安装完成后仍需有效的产品密钥或登录 Microsoft 账户才能激活。\r\n\r\n" +
+                "现在开始安装吗？",
+                "确认安装",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (answer == DialogResult.Yes)
+            {
+                // The quick preset must not write office-installer.ini.
+                Accept(false);
+            }
+        }
+
+        private void PromptForKey()
+        {
+            using (KeyForm form = new KeyForm())
+            {
+                if (form.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+                ApplyKeyMatch(form.Match, form.ProductKey);
+            }
+        }
+
+        private void ApplyKeyMatch(KeyLookupResult match, string key)
+        {
+            if (match == null)
+            {
+                return;
+            }
+
+            string type = ProductCatalog.TypeOf(match.ProductId);
+            if (type == null)
+            {
+                MessageBox.Show(this, "无法确定该密钥对应的产品类型。", "Office 安装器",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!PlatformCatalog.SupportsType(SelectedPlatform(), type))
+            {
+                MessageBox.Show(this,
+                    "该密钥对应 " + match.ProductName + "，当前选择的 Windows 平台不支持该产品。",
+                    "Office 安装器", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string legacyYear;
+            bool legacyVolume;
+            string legacyApp;
+            bool single = ProductCatalog.TryParseLegacySingle(
+                match.ProductId, out legacyYear, out legacyVolume, out legacyApp);
+            string productId = single
+                ? ProductCatalog.SingleId(legacyYear, legacyVolume)
+                : match.ProductId;
+
+            _filtering = true;
+            try
+            {
+                SelectChoice(_kind, single ? "Single" : "Suite", "Suite");
+                FillTypeItems(type);
+                _type.SelectedItem = type;
+                RebuildProductItems(productId);
+                SelectChoice(_channel, match.Channel, "Current");
+                RebuildComponents(_source.ExcludedApps);
+                if (single)
+                {
+                    ForceComponents(new[] { legacyApp });
+                }
+                UpdateAddonRows();
+
+                _versionEdited = false;
+                _versionFromIni = false;
+                UpdateVersionDefault(true);
+            }
+            finally
+            {
+                _filtering = false;
+            }
+
+            _kmsEnabled.Checked = true;
+            _productKey.Text = key;
+            _showKey.Checked = false;
+            _saveKey.Checked = false;
+        }
+
+        /// <summary>Checks exactly the given components and unchecks the rest.</summary>
+        private void ForceComponents(string[] apps)
+        {
+            HashSet<string> install = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string app in apps)
+            {
+                install.Add(app);
+            }
+            for (int i = 0; i < _components.Items.Count; i++)
+            {
+                _components.SetItemChecked(i, install.Contains(_components.Items[i].ToString()));
+            }
+        }
+
         private bool ValidateComponents()
         {
             if (_components.Items.Count == 0)
@@ -1269,7 +1659,7 @@ namespace OfficeInstaller
             config.Channel = ChoiceValue(_channel, "Current");
             config.Arch = ChoiceValue(_arch, "x64");
             config.ArchSpecified = true;
-            config.Version = _autoVersion.Checked ? string.Empty : _version.Text.Trim();
+            config.Version = _version.Text.Trim();
 
             List<string> languages = new List<string>();
             LanguageEntry primary = _language.SelectedItem as LanguageEntry;
@@ -1289,11 +1679,22 @@ namespace OfficeInstaller
             config.Languages = languages;
 
             config.ExcludedApps = new List<string>();
-            foreach (object item in _components.Items)
+            config.SingleApps = new List<string>();
+            if (ProductCatalog.IsSingle(config.Product))
             {
-                if (!_components.CheckedItems.Contains(item))
+                foreach (object item in _components.CheckedItems)
                 {
-                    config.ExcludedApps.Add(item.ToString());
+                    config.SingleApps.Add(item.ToString());
+                }
+            }
+            else
+            {
+                foreach (object item in _components.Items)
+                {
+                    if (!_components.CheckedItems.Contains(item))
+                    {
+                        config.ExcludedApps.Add(item.ToString());
+                    }
                 }
             }
 
@@ -1379,6 +1780,14 @@ namespace OfficeInstaller
         {
             Choice choice = box.SelectedItem as Choice;
             return choice != null ? choice.Value : fallback;
+        }
+
+        /// <summary>ProductVersion can contain the git commit after '+'.</summary>
+        private static string DisplayVersion()
+        {
+            string version = Application.ProductVersion ?? string.Empty;
+            int plus = version.IndexOf('+');
+            return plus >= 0 ? version.Substring(0, plus) : version;
         }
 
         private static void OpenUrl(string url)

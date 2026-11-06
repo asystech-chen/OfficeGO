@@ -16,6 +16,7 @@ namespace OfficeInstaller.Core
             sb.AppendLine();
             sb.AppendLine("[office]");
             sb.AppendLine("Product=" + cfg.Product);
+            sb.AppendLine("SingleApps=" + string.Join(",", cfg.SingleApps.ToArray()));
             sb.AppendLine("Platform=" + cfg.Platform);
             sb.AppendLine("Channel=" + cfg.ChannelCanonical);
             sb.AppendLine("Arch=" + cfg.Arch);

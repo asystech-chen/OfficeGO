@@ -9,6 +9,8 @@ namespace OfficeInstaller.Core
     public sealed class InstallConfig
     {
         public string Product = "O365ProPlusRetail";
+        /// <summary>单产品模式下勾选的独立应用（Word/Excel/...）。</summary>
+        public List<string> SingleApps = new List<string>();
         public string Channel = "Current";
         public string ChannelCanonical = "Current";
         public string ChannelFfn = "492350f6-3a01-4f97-b9c0-c7c6ddf67d60";
@@ -71,6 +73,7 @@ namespace OfficeInstaller.Core
             if (ini != null)
             {
                 cfg.Product = ini.Get("office", "Product", cfg.Product).Trim();
+                cfg.SingleApps = ini.GetList("office", "SingleApps", string.Empty);
                 cfg.Channel = ini.Get("office", "Channel", cfg.Channel).Trim();
                 cfg.Arch = ini.Get("office", "Arch", cfg.Arch).Trim();
                 cfg.ArchSpecified = ini.Get("office", "Arch", null) != null;
@@ -167,6 +170,59 @@ namespace OfficeInstaller.Core
                 Warn("Product 为空，使用默认 O365ProPlusRetail");
             }
             Product = C2RConstants.CanonicalProduct(Product);
+
+            // Migrate legacy individual SKUs (Word2024Retail, ...) to the
+            // single-product mode so old INI files keep working.
+            if (!ProductCatalog.IsSingle(Product))
+            {
+                string legacyYear;
+                bool legacyVolume;
+                string legacyApp;
+                if (ProductCatalog.TryParseLegacySingle(Product, out legacyYear, out legacyVolume, out legacyApp))
+                {
+                    Product = ProductCatalog.SingleId(legacyYear, legacyVolume);
+                    SingleApps = new List<string> { legacyApp };
+                }
+            }
+
+            if (ProductCatalog.IsSingle(Product))
+            {
+                if (SingleApps == null)
+                {
+                    SingleApps = new List<string>();
+                }
+                for (int i = 0; i < SingleApps.Count; i++)
+                {
+                    SingleApps[i] = C2RConstants.CanonicalApp(SingleApps[i]);
+                }
+                string[] singleAllowed = ProductCatalog.SingleAppsFor(
+                    ProductCatalog.SingleYear(Product), ProductCatalog.IsSingleVolume(Product));
+                List<string> kept = new List<string>();
+                foreach (string app in SingleApps)
+                {
+                    if (Array.IndexOf(singleAllowed, app) >= 0 && !kept.Contains(app))
+                    {
+                        kept.Add(app);
+                    }
+                }
+                SingleApps = kept;
+                if (SingleApps.Count == 0)
+                {
+                    foreach (string app in singleAllowed)
+                    {
+                        if (app == "Word" || app == "Excel" || app == "PowerPoint")
+                        {
+                            SingleApps.Add(app);
+                        }
+                    }
+                    Warn("单产品模式未选择应用，默认安装 Word/Excel/PowerPoint");
+                }
+                ExcludedApps = new List<string>();
+            }
+            else
+            {
+                SingleApps = new List<string>();
+            }
 
             string canonical;
             string ffn;
@@ -478,6 +534,32 @@ namespace OfficeInstaller.Core
         public List<string> ResolveProductIds()
         {
             List<string> ids = new List<string>();
+
+            if (ProductCatalog.IsSingle(Product))
+            {
+                string year = ProductCatalog.SingleYear(Product);
+                bool volume = ProductCatalog.IsSingleVolume(Product);
+                foreach (string app in SingleApps)
+                {
+                    string sku = ProductCatalog.SingleSku(app, year, volume);
+                    if (!string.IsNullOrEmpty(sku) && !ids.Contains(sku))
+                    {
+                        ids.Add(sku);
+                    }
+                }
+
+                string addonBase = "Single" + year + (volume ? "Volume" : "Retail");
+                if (InstallVisio)
+                {
+                    ids.Add(ProductIdMapper.Visio(addonBase, VisioEdition));
+                }
+                if (InstallProject)
+                {
+                    ids.Add(ProductIdMapper.Project(addonBase, ProjectEdition));
+                }
+                return ids;
+            }
+
             ids.Add(Product);
             if (InstallVisio)
             {
@@ -504,6 +586,7 @@ namespace OfficeInstaller.Core
             InstallConfig copy = (InstallConfig)MemberwiseClone();
             copy.Languages = new List<string>(Languages);
             copy.ExcludedApps = new List<string>(ExcludedApps);
+            copy.SingleApps = new List<string>(SingleApps);
             copy.ScanPaths = new List<string>(ScanPaths);
             copy.Warnings = new List<string>();
             return copy;

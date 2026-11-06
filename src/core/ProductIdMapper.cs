@@ -27,14 +27,14 @@ namespace OfficeInstaller.Core
             string normalizedEdition = NormalizeEdition(edition);
 
             string product = baseProduct ?? string.Empty;
+            bool isVolume = product.EndsWith("Volume", StringComparison.OrdinalIgnoreCase);
             Match match = YearPattern.Match(product);
             if (match.Success)
             {
-                bool volume = product.EndsWith("Volume", StringComparison.OrdinalIgnoreCase);
-                return family + normalizedEdition + match.Groups[1].Value + (volume ? "Volume" : "Retail");
+                return family + normalizedEdition + match.Groups[1].Value + (isVolume ? "Volume" : "Retail");
             }
 
-            return family + normalizedEdition + "Retail";
+            return family + normalizedEdition + (isVolume ? "Volume" : "Retail");
         }
 
         /// <summary>Accepts Pro / Professional / Std / Standard (case-insensitive).</summary>

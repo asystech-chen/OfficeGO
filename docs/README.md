@@ -62,19 +62,26 @@ OfficeInstaller.exe               正式安装
 
 窗口里可以设置平台、架构、产品、通道、语言、版本、组件、Visio/Project、下载模式、激活（KMS 主机 / 产品密钥）。
 
+窗口最上方有两个快捷按钮：
+
+- **看不懂，我只想用三件套**：选 Office 2024 家庭版，只装 Word / Excel / PowerPoint；确认框提醒 Office 不是免费软件，确认后按「先下载完整包再安装」执行，不保存 INI；Windows 7 回退为 Office 2016 家庭与学生版
+- **我有密钥，帮我选择适合的版本**：粘贴密钥后自动识别。公开的 KMS 客户端密钥（GVLK）可离线识别；零售版和 MAK 密钥无法离线判断版本，会提示并取消，不改动现有配置。识别成功时密钥自动填入激活项，默认不保存到 INI
+
 - 组件用复选框选择，勾选=安装、取消勾选=排除；至少保留一个
 - 组件列表随产品变化：单应用产品（如 Word 2024）只显示自身且不可取消；Visio / Project 不显示组件区；不属于当前产品的组件会被自动过滤
 - 「创建桌面快捷方式」默认勾选，安装完成后补齐 Word/Excel/PowerPoint/Outlook/Access/Publisher/OneNote/Visio/Project 的快捷方式
 
-- 产品选择分四层：**Windows 平台 → 架构 → 产品类型 → 具体产品**
+- 产品选择分五层：**Windows 平台 → 架构 → 产品类别（套件 / 单个产品）→ 产品类型或年份 → 具体产品**
+- 单个产品模式下，组件区勾选的应用会分别拼成独立 SKU（如 `Word2024Retail|Excel2024Retail`），默认全部勾选；Retail / VL 两种版本都可选
   - Windows 平台：`Windows 10 / 11` 或 `Windows 7`，默认按 `RtlGetVersion` 识别本机（没有 manifest 时 `Environment.OSVersion` 会把 Win10 报成 6.2）
   - 架构：x64 / x86 / arm64 / x86 + x64，默认跟随本机，可手动改；Windows 7 下不提供 arm64
   - 产品类型：Microsoft 365 / Office 2024 / 2021 / 2019 / 2016 / Mondo；通道跟随具体产品：零售/M365 → Current，`Volume` 批量版 → 对应年份的 PerpetualVL 通道
-  - 具体产品：只列当前类型，内置 108 个 SKU，显示「中文名称 (ID)」，输入关键字实时过滤；末尾「自定义产品 ID…」可手填任意 SKU
+  - 具体产品：只列当前类型，内置 116 个 SKU（含 4 个年份 × 2 个单产品入口），显示「中文名称 (ID)」，输入关键字实时过滤；末尾「自定义产品 ID…」可手填任意 SKU
 - Windows 7 只提供 Microsoft 365 / Office 2016 / Mondo，通道只有 Current（微软只给 Current 通道发布 Win7 构建），版本固定为 `16.0.12527.22286`
 - Visio / Project 的附带安装项按当前产品年份自动匹配；Microsoft 365 与 Mondo 不显示
 - 语言用「显示语言」下拉 + 「附加语言（仅文本工具）」复选框选择；当前显示语言在附加列表里固定勾选且不能取消（本身已安装校对工具），其余语言自由选择
-- 保存配置时默认把当前通道的最新版本号写入 `Version=`，避免官方更新后重新下载（零售版在 Current 通道、批量版在对应 PerpetualVL 通道）；勾选「自动使用最新版本（不固定）」则保持旧行为（`Version=` 留空）
+- 版本框默认留空并显示「自动获取最新版本」，打开窗口时后台查询最新构建，框边显示「正在获取 / 已获取 / 离线使用快照」，不弹窗；可手填版本号，手填优先
+- 保存时按「手填 > 在线最新 > 内置快照」写入 `Version=`；断网时直接写快照，不再提示。Windows 7 固定 `16.0.12527.22286`
 
 - 「保存并开始」：写回 INI 后继续
 - 「开始但不保存」：只对本次运行生效
@@ -99,6 +106,8 @@ OfficeInstaller.exe               正式安装
 ```ini
 [office]
 Product=O365ProPlusRetail
+; 单产品模式才需要：Product=__Single2024Retail / __Single2024Volume
+SingleApps=Word,Excel,PowerPoint
 Platform=Win10Or11
 Channel=Current
 Arch=x64
@@ -282,7 +291,7 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 
 ### 版本决策
 
-> 配置窗口保存时默认会把目标版本写进 `Version`，用于锁定已下载的资源；想跟随最新就留空或勾选「自动使用最新版本」。
+> 配置窗口的版本框留空表示自动获取最新版本；保存时会写入实际构建号（断网用快照），也可以手填固定版本。
 
 | 条件 | 版本来源 |
 |---|---|
@@ -581,7 +590,7 @@ OSPP.VBS /dstatus          复核
 | `VisioEdition` | `Pro` / `Professional` / `Std` / `Standard` |
 | `ProjectEdition` | 同上 |
 | `Platform` | `Win10Or11` / `Win7` |
-| `Version` | 空（自动最新），或 `16.0.xxxxx.yyyyy`（固定版本） |
+| `Version` | 空（自动获取并写入），或 `16.0.xxxxx.yyyyy`（手动固定） |
 | `KmsPort` | 1–65535（越界回退 1688） |
 | `TOTPRetries` | ≥ 1 的整数 |
 | `Enabled`（auth） | 布尔值；默认 False（暂时关闭 TOTP） |

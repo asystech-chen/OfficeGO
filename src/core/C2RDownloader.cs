@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace OfficeInstaller.Core
@@ -172,7 +174,8 @@ namespace OfficeInstaller.Core
         }
 
         public static C2RSource Ensure(
-            InstallConfig cfg, string version, Logger log, Action<DownloadProgress> onProgress)
+            InstallConfig cfg, string version, Logger log, Action<DownloadProgress> onProgress,
+            CancellationToken token = default(CancellationToken))
         {
             string root = cfg.ResolveDownloadRoot();
             Directory.CreateDirectory(root);
@@ -181,7 +184,7 @@ namespace OfficeInstaller.Core
             log.Info("下载目标目录: " + root);
             log.Info("需要下载 " + files.Count + " 个文件");
 
-            DownloadAll(files, root, log, onProgress, cfg.Threads);
+            DownloadAll(files, root, log, onProgress, cfg.Threads, token);
 
             C2RSource source = new C2RSource();
             source.RootPath = root;
@@ -195,7 +198,8 @@ namespace OfficeInstaller.Core
 
         /// <summary>Downloads only the bootstrap cabs into %TEMP% and returns that folder.</summary>
         public static string EnsureBootstrap(
-            InstallConfig cfg, string version, Logger log, Action<DownloadProgress> onProgress)
+            InstallConfig cfg, string version, Logger log, Action<DownloadProgress> onProgress,
+            CancellationToken token = default(CancellationToken))
         {
             string root = Path.Combine(Paths.TempDirectory, "bootstrap-" + version);
             Directory.CreateDirectory(root);
@@ -203,12 +207,13 @@ namespace OfficeInstaller.Core
             List<C2RFile> files = BuildBootstrapFileList(cfg, version);
             log.Info("在线安装：仅下载 C2R 引导文件到 " + root);
 
-            DownloadAll(files, root, log, onProgress, cfg.Threads);
+            DownloadAll(files, root, log, onProgress, cfg.Threads, token);
             return root;
         }
 
         private static void DownloadAll(
-            List<C2RFile> files, string root, Logger log, Action<DownloadProgress> onProgress, int threads)
+            List<C2RFile> files, string root, Logger log, Action<DownloadProgress> onProgress,
+            int threads, CancellationToken token)
         {
             C2RVersion.TryEnableTls12();
             log.Info("HTTP 连接上限: " + System.Net.ServicePointManager.DefaultConnectionLimit);
@@ -219,23 +224,27 @@ namespace OfficeInstaller.Core
             {
                 headClient.Timeout = TimeSpan.FromSeconds(60);
                 headClient.DefaultRequestHeaders.UserAgent.ParseAdd("OfficeInstaller/0.2");
-                total = Preflight(headClient, files, root, log, out known);
+                total = Preflight(headClient, files, root, log, out known, token);
             }
 
             ProgressState state = new ProgressState(total, known, onProgress);
             state.Emit(true);
 
-            using (HttpClient downloadClient = new HttpClient())
+            // Eight concurrent writers thrash mechanical disks and fill the
+            // write cache, which makes the whole download slower over time.
+            // Network reads stay parallel; disk writes are serialized.
+            using (System.Threading.SemaphoreSlim writeGate =
+                new System.Threading.SemaphoreSlim(1, 1))
+            using (System.Threading.Timer progressTimer = new System.Threading.Timer(
+                delegate { log.Info("下载进度: " + state.Describe()); },
+                null, 5000, 5000))
             {
-                // Large downloads need a long overall timeout; HEAD used its own client.
-                downloadClient.Timeout = TimeSpan.FromHours(6);
-                downloadClient.DefaultRequestHeaders.UserAgent.ParseAdd("OfficeInstaller/0.2");
-
                 foreach (C2RFile file in files)
                 {
+                    token.ThrowIfCancellationRequested();
                     string target = Path.Combine(root, file.RelativePath);
                     state.CurrentFile = file.RelativePath;
-                    DownloadOne(downloadClient, file, target, log, state, threads);
+                    DownloadOne(file, target, log, state, threads, writeGate, token);
                 }
             }
 
@@ -243,13 +252,15 @@ namespace OfficeInstaller.Core
         }
 
         private static long Preflight(
-            HttpClient client, List<C2RFile> files, string cacheRoot, Logger log, out bool known)
+            HttpClient client, List<C2RFile> files, string cacheRoot, Logger log,
+            out bool known, CancellationToken token)
         {
             long total = 0;
             known = true;
 
             foreach (C2RFile file in files)
             {
+                token.ThrowIfCancellationRequested();
                 bool fileKnown;
                 long size = GetRemoteSize(client, file, log, out fileKnown);
                 if (fileKnown && size > 0)
@@ -356,7 +367,8 @@ namespace OfficeInstaller.Core
         }
 
         private static void DownloadOne(
-            HttpClient client, C2RFile file, string target, Logger log, ProgressState state, int threads)
+            C2RFile file, string target, Logger log, ProgressState state,
+            int threads, System.Threading.SemaphoreSlim writeGate, CancellationToken token)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             DateTime fileStarted = DateTime.UtcNow;
@@ -369,7 +381,7 @@ namespace OfficeInstaller.Core
 
             if (segmented)
             {
-                if (TryDownloadSegmented(client, file, target, log, state, threads))
+                if (TryDownloadSegmented(file, target, log, state, threads, writeGate, token))
                 {
                     double seconds = (DateTime.UtcNow - fileStarted).TotalSeconds;
                     log.Info("完成 " + file.RelativePath + " (" + FormatSize(file.ExpectedSize) +
@@ -410,70 +422,77 @@ namespace OfficeInstaller.Core
                     log.Info("下载 [" + attempt + "/" + MaxAttempts + "] " + file.RelativePath +
                              (existing > 0 ? "（续传 " + FormatSize(existing) + "）" : ""));
 
-                    using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, file.Url))
+                    // Match curl's behaviour: one synchronous HttpWebRequest.
+                    // HttpClient + async/blocking mixes poorly on .NET Framework
+                    // and curl demonstrably downloads the same CDN file flat out.
+                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(file.Url);
+                    request.Method = "GET";
+                    request.UserAgent = "OfficeInstaller/0.2";
+                    request.Timeout = 30000;
+                    request.ReadWriteTimeout = 120000;
+                    request.KeepAlive = attempt == 1;
+                    if (existing > 0)
                     {
-                        if (existing > 0)
+                        request.AddRange(existing);
+                    }
+
+                    using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                    {
+                        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existing > 0)
                         {
-                            request.Headers.Range = new RangeHeaderValue(existing, null);
+                            log.Warn("服务器不接受续传，重新下载: " + file.RelativePath);
+                            File.Delete(target);
+                            throw new IOException("range not satisfiable");
                         }
 
-                        using (HttpResponseMessage response = client.SendAsync(
-                            request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
+                        if (response.StatusCode != HttpStatusCode.OK &&
+                            response.StatusCode != HttpStatusCode.PartialContent)
                         {
-                            if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existing > 0)
+                            throw new IOException("HTTP " + (int)response.StatusCode + " " + response.StatusDescription);
+                        }
+
+                        bool append = response.StatusCode == HttpStatusCode.PartialContent && existing > 0;
+                        long totalLength = response.ContentLength > 0
+                            ? response.ContentLength + (append ? existing : 0)
+                            : 0;
+
+                        using (Stream input = response.GetResponseStream())
+                        using (FileStream output = new FileStream(
+                            target, append ? FileMode.Append : FileMode.Create,
+                            FileAccess.Write, FileShare.None, 1024 * 1024, false))
+                        {
+                            byte[] buffer = new byte[1024 * 1024];
+                            long written = append ? existing : 0;
+                            DateTime lastLog = DateTime.UtcNow;
+
+                            while (true)
                             {
-                                log.Warn("服务器不接受续传，重新下载: " + file.RelativePath);
-                                File.Delete(target);
-                                throw new IOException("range not satisfiable");
-                            }
-
-                            if (!response.IsSuccessStatusCode)
-                            {
-                                throw new IOException("HTTP " + (int)response.StatusCode + " " + response.ReasonPhrase);
-                            }
-
-                            bool append = response.StatusCode == HttpStatusCode.PartialContent && existing > 0;
-                            long totalLength = response.Content.Headers.ContentLength.HasValue
-                                ? response.Content.Headers.ContentLength.Value + (append ? existing : 0)
-                                : 0;
-
-                            using (Stream input = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-                            using (FileStream output = new FileStream(
-                                target, append ? FileMode.Append : FileMode.Create,
-                                FileAccess.Write, FileShare.None, 1024 * 1024, false))
-                            {
-                                byte[] buffer = new byte[1024 * 1024];
-                                long written = append ? existing : 0;
-                                DateTime lastLog = DateTime.UtcNow;
-
-                                while (true)
+                                token.ThrowIfCancellationRequested();
+                                int read = input.Read(buffer, 0, buffer.Length);
+                                if (read <= 0)
                                 {
-                                    int read = input.Read(buffer, 0, buffer.Length);
-                                    if (read <= 0)
-                                    {
-                                        break;
-                                    }
-                                    output.Write(buffer, 0, read);
-                                    written += read;
-                                    state.Add(read);
+                                    break;
+                                }
+                                output.Write(buffer, 0, read);
+                                written += read;
+                                state.Add(read);
 
-                                    if ((DateTime.UtcNow - lastLog).TotalSeconds >= 5)
+                                if ((DateTime.UtcNow - lastLog).TotalSeconds >= 5)
+                                {
+                                    lastLog = DateTime.UtcNow;
+                                    if (totalLength > 0)
                                     {
-                                        lastLog = DateTime.UtcNow;
-                                        if (totalLength > 0)
-                                        {
-                                            log.Debug("  " + file.RelativePath + " " +
-                                                      FormatSize(written) + " / " + FormatSize(totalLength) +
-                                                      " (" + (written * 100 / totalLength) + "%)");
-                                        }
+                                        log.Debug("  " + file.RelativePath + " " +
+                                                  FormatSize(written) + " / " + FormatSize(totalLength) +
+                                                  " (" + (written * 100 / totalLength) + "%)");
                                     }
                                 }
+                            }
 
-                                if (totalLength > 0 && written != totalLength)
-                                {
-                                    throw new IOException(
-                                        "传输不完整: " + written + " / " + totalLength + " 字节");
-                                }
+                            if (totalLength > 0 && written != totalLength)
+                            {
+                                throw new IOException(
+                                    "传输不完整: " + written + " / " + totalLength + " 字节");
                             }
                         }
                     }
@@ -490,6 +509,10 @@ namespace OfficeInstaller.Core
                     state.CompleteFile();
                     return;
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     log.Warn("下载失败 (" + attempt + "/" + MaxAttempts + ") " + file.RelativePath + ": " + ex.Message);
@@ -502,13 +525,22 @@ namespace OfficeInstaller.Core
             }
         }
 
-        private const long SegmentChunkBytes = 32L * 1024 * 1024;
-
         private static bool TryDownloadSegmented(
-            HttpClient client, C2RFile file, string target, Logger log, ProgressState state, int threads)
+            C2RFile file, string target, Logger log, ProgressState state, int threads,
+            System.Threading.SemaphoreSlim writeGate, CancellationToken token)
         {
             long size = file.ExpectedSize;
-            int chunkCount = (int)((size + SegmentChunkBytes - 1) / SegmentChunkBytes);
+            // Use a few large contiguous ranges instead of dozens of 32 MB
+            // ranges. Microsoft's CDN/proxy starts stalling after roughly
+            // 20 separate range requests on the same object.
+            int desiredChunks = Math.Max(1, threads);
+            long chunkSize = (size + desiredChunks - 1) / desiredChunks;
+            const long MinChunkBytes = 64L * 1024 * 1024;
+            if (chunkSize < MinChunkBytes)
+            {
+                chunkSize = MinChunkBytes;
+            }
+            int chunkCount = (int)((size + chunkSize - 1) / chunkSize);
             int workers = Math.Min(threads, chunkCount);
 
             if (workers < 2)
@@ -526,7 +558,9 @@ namespace OfficeInstaller.Core
 
                 for (int w = 0; w < workers; w++)
                 {
-                    tasks[w] = Task.Run(delegate
+                    // LongRunning gives each blocking segment worker its own
+                    // thread instead of relying on thread-pool injection.
+                    tasks[w] = Task.Factory.StartNew(delegate
                     {
                         while (true)
                         {
@@ -536,12 +570,12 @@ namespace OfficeInstaller.Core
                                 return;
                             }
 
-                            long start = index * SegmentChunkBytes;
-                            long end = Math.Min(size - 1, start + SegmentChunkBytes - 1);
-                            parts[index] = target + ".part" + index.ToString("D6");
-                            DownloadSegment(client, file, start, end, parts[index], index, log, state);
+                            long start = index * chunkSize;
+                            long end = Math.Min(size - 1, start + chunkSize - 1);
+                            parts[index] = target + ".part" + chunkSize + "_" + index.ToString("D6");
+                            DownloadSegment(file, start, end, parts[index], index, log, state, writeGate, token);
                         }
-                    });
+                    }, TaskCreationOptions.LongRunning);
                 }
 
                 Task.WaitAll(tasks);
@@ -560,11 +594,35 @@ namespace OfficeInstaller.Core
                 state.Emit(true);
                 log.Info("合并分片: " + file.RelativePath);
 
-                MergeParts(parts, target, size);
+                MergeParts(parts, target, size, token);
                 return true;
+            }
+            catch (OperationCanceledException)
+            {
+                foreach (string part in parts)
+                {
+                    if (!string.IsNullOrEmpty(part))
+                    {
+                        try { File.Delete(part); } catch { }
+                    }
+                }
+                try { File.Delete(target); } catch { }
+                throw;
             }
             catch (Exception ex)
             {
+                if (token.IsCancellationRequested)
+                {
+                    foreach (string part in parts)
+                    {
+                        if (!string.IsNullOrEmpty(part))
+                        {
+                            try { File.Delete(part); } catch { }
+                        }
+                    }
+                    try { File.Delete(target); } catch { }
+                    throw new OperationCanceledException();
+                }
                 log.Warn("分段下载失败 (" + file.RelativePath + "): " + ex.Message);
                 foreach (string part in parts)
                 {
@@ -580,11 +638,14 @@ namespace OfficeInstaller.Core
         }
 
         private static void DownloadSegment(
-            HttpClient client, C2RFile file, long start, long end, string partPath,
-            int index, Logger log, ProgressState state)
+            C2RFile file, long start, long end, string partPath,
+            int index, Logger log, ProgressState state, System.Threading.SemaphoreSlim writeGate,
+            CancellationToken token)
         {
             long segmentLength = end - start + 1;
             DateTime started = DateTime.UtcNow;
+            long readTicks = 0;
+            long writeTicks = 0;
 
             for (int attempt = 1; attempt <= MaxAttempts; attempt++)
             {
@@ -598,55 +659,94 @@ namespace OfficeInstaller.Core
                     }
 
                     long from = start + existing;
-                    using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, file.Url))
-                    {
-                        request.Headers.Range = new RangeHeaderValue(from, end);
+                    log.Info("分段 #" + index + " 开始: " + FormatSize(segmentLength) +
+                             (existing > 0 ? "（续传 " + FormatSize(existing) + "）" : ""));
 
-                        using (HttpResponseMessage response = client.SendAsync(
-                            request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
+                    // Use a synchronous HttpWebRequest instead of blocking on
+                    // HttpClient.SendAsync from a worker thread: eight workers
+                    // waiting on async continuations starve the thread pool and
+                    // can make "8 threads" slower than one.
+                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(file.Url);
+                    request.Method = "GET";
+                    request.AddRange(from, end);
+                    request.UserAgent = "OfficeInstaller/0.2";
+                    request.Timeout = 30000;
+                    request.ReadWriteTimeout = 60000;
+                    request.ServicePoint.ConnectionLimit = 32;
+                    // A retry gets a fresh connection instead of reusing a
+                    // connection the proxy/CDN may have throttled.
+                    request.KeepAlive = attempt == 1;
+
+                    using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                    {
+                        if (response.StatusCode != HttpStatusCode.PartialContent)
                         {
-                            if (response.StatusCode != HttpStatusCode.PartialContent)
+                            throw new IOException("分段请求未返回 206: " + (int)response.StatusCode);
+                        }
+
+                        using (Stream input = response.GetResponseStream())
+                        using (FileStream output = new FileStream(
+                            partPath, FileMode.Append, FileAccess.Write, FileShare.None, 1024 * 1024, false))
+                        {
+                            byte[] buffer = new byte[1024 * 1024];
+                            long written = existing;
+                            state.SetSegment(index, written);
+
+                            while (true)
                             {
-                                throw new IOException("分段请求未返回 206: " + (int)response.StatusCode);
+                                token.ThrowIfCancellationRequested();
+                                long readStart = Stopwatch.GetTimestamp();
+                                int read = input.Read(buffer, 0, buffer.Length);
+                                readTicks += Stopwatch.GetTimestamp() - readStart;
+                                if (read <= 0)
+                                {
+                                    break;
+                                }
+                                if (writeGate != null)
+                                {
+                                    writeGate.Wait();
+                                }
+                                try
+                                {
+                                    long writeStart = Stopwatch.GetTimestamp();
+                                    output.Write(buffer, 0, read);
+                                    writeTicks += Stopwatch.GetTimestamp() - writeStart;
+                                }
+                                finally
+                                {
+                                    if (writeGate != null)
+                                    {
+                                        writeGate.Release();
+                                    }
+                                }
+                                written += read;
+                                state.SetSegment(index, written);
                             }
 
-                            using (Stream input = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-                            using (FileStream output = new FileStream(
-                                partPath, FileMode.Append, FileAccess.Write, FileShare.None, 1024 * 1024, false))
+                            if (written != segmentLength)
                             {
-                                byte[] buffer = new byte[1024 * 1024];
-                                long written = existing;
-                                state.SetSegment(index, written);
-
-                                while (true)
-                                {
-                                    int read = input.Read(buffer, 0, buffer.Length);
-                                    if (read <= 0)
-                                    {
-                                        break;
-                                    }
-                                    output.Write(buffer, 0, read);
-                                    written += read;
-                                    state.SetSegment(index, written);
-                                }
-
-                                if (written != segmentLength)
-                                {
-                                    throw new IOException(
-                                        "分段传输不完整: " + written + " / " + segmentLength);
-                                }
+                                throw new IOException(
+                                    "分段传输不完整: " + written + " / " + segmentLength);
                             }
                         }
                     }
                     state.SetSegment(index, segmentLength);
                     double seconds = (DateTime.UtcNow - started).TotalSeconds;
-                    log.Debug("  分段 #" + index + " " + FormatSize(segmentLength) + " " +
-                             FormatSize((long)(segmentLength / Math.Max(0.001, seconds))) + "/s");
+                    double readSeconds = Math.Max(0.001, (double)readTicks / Stopwatch.Frequency);
+                    double writeSeconds = Math.Max(0.001, (double)writeTicks / Stopwatch.Frequency);
+                    log.Info("分段 #" + index + " 完成: " + FormatSize(segmentLength) + " " +
+                             FormatSize((long)(segmentLength / Math.Max(0.001, seconds))) + "/s" +
+                             "（读 " + FormatSize((long)(segmentLength / readSeconds)) +
+                             "/s，写 " + FormatSize((long)(segmentLength / writeSeconds)) + "/s）");
                     return;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
-                    log.Debug("分段重试 " + attempt + ": " + file.RelativePath + "#" + index +
+                    log.Warn("分段重试 " + attempt + ": " + file.RelativePath + "#" + index +
                               " | " + ex.Message);
                     if (attempt == MaxAttempts)
                     {
@@ -657,7 +757,7 @@ namespace OfficeInstaller.Core
             }
         }
 
-        private static void MergeParts(string[] parts, string target, long expectedSize)
+        private static void MergeParts(string[] parts, string target, long expectedSize, CancellationToken token)
         {
             using (FileStream output = new FileStream(
                 target, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024, false))
@@ -665,6 +765,7 @@ namespace OfficeInstaller.Core
                 byte[] buffer = new byte[1024 * 1024];
                 foreach (string part in parts)
                 {
+                    token.ThrowIfCancellationRequested();
                     using (FileStream input = new FileStream(
                         part, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, false))
                     {
@@ -723,6 +824,7 @@ namespace OfficeInstaller.Core
         private long[] _segments;
         private long _lastDone;
         private DateTime _lastSpeedAt = DateTime.UtcNow;
+        private DateTime _lastProgressAt = DateTime.UtcNow;
         private double _speed;
         private DateTime _lastEmit = DateTime.MinValue;
 
@@ -753,6 +855,7 @@ namespace OfficeInstaller.Core
                 _current = Math.Max(0, existing);
                 _lastDone = DoneLocked;
                 _lastSpeedAt = DateTime.UtcNow;
+                _lastProgressAt = DateTime.UtcNow;
                 _speed = 0;
                 EmitLocked(true);
             }
@@ -766,6 +869,7 @@ namespace OfficeInstaller.Core
                 _current = 0;
                 _lastDone = DoneLocked;
                 _lastSpeedAt = DateTime.UtcNow;
+                _lastProgressAt = DateTime.UtcNow;
                 _speed = 0;
                 EmitLocked(true);
             }
@@ -782,6 +886,7 @@ namespace OfficeInstaller.Core
                 long previous = _segments[index];
                 _segments[index] = Math.Max(0, bytes);
                 _current += _segments[index] - previous;
+                _lastProgressAt = DateTime.UtcNow;
                 UpdateSpeedLocked();
                 EmitLocked(false);
             }
@@ -795,6 +900,7 @@ namespace OfficeInstaller.Core
                 {
                     _current += bytes;
                 }
+                _lastProgressAt = DateTime.UtcNow;
                 UpdateSpeedLocked();
                 EmitLocked(false);
             }
@@ -816,6 +922,25 @@ namespace OfficeInstaller.Core
             lock (_gate)
             {
                 EmitLocked(force);
+            }
+        }
+
+        public string Describe()
+        {
+            lock (_gate)
+            {
+                double speed = _speed;
+                if ((DateTime.UtcNow - _lastProgressAt).TotalSeconds > 10)
+                {
+                    speed = 0;
+                }
+                string total = _totalKnown
+                    ? " / " + C2RDownloader.FormatSize(_total)
+                    : string.Empty;
+                return C2RDownloader.FormatSize((long)speed) + "/s，" +
+                       C2RDownloader.FormatSize(DoneLocked) + total +
+                       (string.IsNullOrEmpty(CurrentFile) ? string.Empty : "，文件: " + CurrentFile) +
+                       (string.IsNullOrEmpty(Mode) ? string.Empty : "，" + Mode);
             }
         }
 

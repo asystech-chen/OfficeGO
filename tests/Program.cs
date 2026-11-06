@@ -40,6 +40,8 @@ namespace OfficeInstaller.Tests
             Run("平台识别与产品矩阵", TestPlatformCatalog);
             Run("版本固定规则", TestVersionPinning);
             Run("产品类型与 Visio/Project 适配", TestProductTypes);
+            Run("快捷预设与密钥识别", TestQuickSetup);
+            Run("单产品模式", TestSingleProducts);
 
             Console.WriteLine();
             Console.WriteLine("通过 " + _passed + "，失败 " + _failed);
@@ -163,7 +165,12 @@ namespace OfficeInstaller.Tests
             True(args.Contains("version.16=16.0.1.2"), "缺少版本");
             True(args.Contains("baseurl.16=\"" + root + "\""), "baseurl 应去掉尾部斜杠");
             True(args.Contains("productstoadd=\"O365ProPlusRetail.16_zh-CN_x-none\""), "缺少产品");
-            True(args.Contains("O365ProPlusRetail.excludedapps.16=Groove,Lync,OneDrive,Teams"), "缺少排除组件");
+            True(args.Contains("O365ProPlusRetail.excludedapps.16=groove,lync,onedrive,teams"), "缺少排除组件");
+            cfg.ExcludedApps = new List<string> { "OneNote", "OneDrive" };
+            args = C2RInstaller.BuildArguments(source, cfg);
+            True(args.Contains("O365ProPlusRetail.excludedapps.16=onenote,onedrive"),
+                "排除组件应以小写传给 OfficeClickToRun");
+            cfg.ExcludedApps = new List<string> { "Groove", "Lync", "OneDrive", "Teams" };
             True(args.Contains("displaylevel=True"), "默认显示 Office 安装界面");
             cfg.ShowOfficeUI = false;
             args = C2RInstaller.BuildArguments(source, cfg);
@@ -233,7 +240,7 @@ namespace OfficeInstaller.Tests
             string args = C2RInstaller.BuildStreamingArguments(cfg, "16.0.1.2");
             True(args.Contains("mediatype.16=CDN"), "应为 CDN 流式安装");
             True(args.Contains("sourcetype.16=CDN"), "sourcetype 应为 CDN");
-            True(args.Contains("baseurl.16=\"https://officecdn.microsoft.com/db/492350f6-3a01-4f97-b9c0-c7c6ddf67d60\""),
+            True(args.Contains("baseurl.16=\"http://officecdn.microsoft.com/db/492350f6-3a01-4f97-b9c0-c7c6ddf67d60\""),
                 "流式安装应带 CDN baseurl");
             True(!args.Contains("baseurl.16=\"\""), "baseurl 不能为空");
             True(args.Contains("version.16=16.0.1.2"), "缺少版本");
@@ -592,6 +599,8 @@ namespace OfficeInstaller.Tests
             True(ActivationRules.IsLtsc(new List<string> { "Standard2021Volume" }), "2021 批量应识别");
             True(!ActivationRules.IsLtsc(new List<string> { "O365ProPlusRetail" }), "M365 不应识别");
             True(!ActivationRules.IsLtsc(new List<string> { "ProPlus2024Retail" }), "零售不应识别");
+            True(ActivationRules.IsLtsc(new List<string> { "Word2024Volume" }), "单产品批量应识别");
+            True(!ActivationRules.IsLtsc(new List<string> { "Word2024Retail" }), "单产品零售不应识别");
             True(ActivationRules.IsLtscEditionText("Office24, Office24ProPlus2024VL_KMS_Client edition"),
                 "OSPP 文本回退识别");
 
@@ -698,12 +707,12 @@ namespace OfficeInstaller.Tests
             Equal(null, ProductCatalog.TypeOf("CustomId"));
 
             Equal(7, ProductCatalog.ByType(ProductCatalog.TypeMicrosoft365).Count);
-            Equal(27, ProductCatalog.ByType(ProductCatalog.TypeOffice2024).Count);
-            Equal(31, ProductCatalog.ByType(ProductCatalog.TypeOffice2021).Count);
-            Equal(25, ProductCatalog.ByType(ProductCatalog.TypeOffice2019).Count);
-            Equal(17, ProductCatalog.ByType(ProductCatalog.TypeOffice2016).Count);
+            Equal(29, ProductCatalog.ByType(ProductCatalog.TypeOffice2024).Count);
+            Equal(33, ProductCatalog.ByType(ProductCatalog.TypeOffice2021).Count);
+            Equal(27, ProductCatalog.ByType(ProductCatalog.TypeOffice2019).Count);
+            Equal(19, ProductCatalog.ByType(ProductCatalog.TypeOffice2016).Count);
             Equal(1, ProductCatalog.ByType(ProductCatalog.TypeMondo).Count);
-            Equal(108, ProductCatalog.All.Count);
+            Equal(116, ProductCatalog.All.Count);
 
             Equal("2021", ProductCatalog.AddonYear("ProPlus2021Volume"));
             Equal("2024", ProductCatalog.AddonYear("ProPlus2024Retail"));
@@ -713,7 +722,7 @@ namespace OfficeInstaller.Tests
 
             Equal("VisioPro2021Volume", ProductIdMapper.Visio("ProPlus2021Volume", "Pro"));
             Equal("ProjectStd2024Retail", ProductIdMapper.Project("ProPlus2024Retail", "Std"));
-            Equal("VisioProRetail", ProductIdMapper.Visio("ProPlusVolume", "Pro"));
+            Equal("VisioProVolume", ProductIdMapper.Visio("ProPlusVolume", "Pro"));
 
             // Retail editions stay on Current; only volume/LTSC SKUs use
             // the perpetual channels.
@@ -730,6 +739,99 @@ namespace OfficeInstaller.Tests
 
             True(ActivationRules.IsSubscriptionProduct("O365ProPlusRetail"), "O365 属于订阅版");
             True(!ActivationRules.IsSubscriptionProduct("ProPlus2021Retail"), "2021 零售不是订阅版");
+        }
+
+        private static void TestQuickSetup()
+        {
+            QuickPreset win = QuickSetup.ThreeAppSuite("Win10Or11");
+            Equal(ProductCatalog.TypeOffice2024, win.Type);
+            Equal("Home2024Retail", win.Product);
+            Equal("Current", win.Channel);
+            True(!win.ExcludedApps.Contains("Word"), "不应排除 Word");
+            True(!win.ExcludedApps.Contains("Excel"), "不应排除 Excel");
+            True(!win.ExcludedApps.Contains("PowerPoint"), "不应排除 PowerPoint");
+            True(win.ExcludedApps.Contains("OneNote"), "应排除 OneNote");
+            True(win.ExcludedApps.Contains("OneDrive"), "应排除 OneDrive");
+
+            QuickPreset win7 = QuickSetup.ThreeAppSuite("Win7");
+            Equal(ProductCatalog.TypeOffice2016, win7.Type);
+            Equal("HomeStudentRetail", win7.Product);
+            Equal("Current", win7.Channel);
+
+            KeyLookupResult ltsc = QuickSetup.MatchKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH");
+            Equal(KeyLookupStatus.Recognized, ltsc.Status);
+            Equal("ProPlus2021Volume", ltsc.ProductId);
+            Equal("PerpetualVL2021", ltsc.Channel);
+            True(ltsc.IsVolume, "应为批量版");
+
+            KeyLookupResult lower = QuickSetup.MatchKey("fxytk-njj8c-gb6dw-3dyqt-6f7th");
+            Equal(KeyLookupStatus.Recognized, lower.Status);
+
+            KeyLookupResult unknown = QuickSetup.MatchKey("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE");
+            Equal(KeyLookupStatus.Unknown, unknown.Status);
+
+            KeyLookupResult invalid = QuickSetup.MatchKey("not-a-key");
+            Equal(KeyLookupStatus.InvalidFormat, invalid.Status);
+
+            // The three-app preset must reach OfficeClickToRun with lowercase
+            // excluded app names, matching YAOCTRI's install script.
+            InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = win.Product;
+            cfg.ExcludedApps = new List<string>(win.ExcludedApps);
+            cfg.Normalize();
+
+            C2RSource source = new C2RSource();
+            source.RootPath = NewTempDir() + Path.DirectorySeparatorChar;
+            source.Version = "16.0.1.2";
+            source.Arch = "x64";
+            string args = C2RInstaller.BuildArguments(source, cfg);
+            True(args.Contains("Home2024Retail.excludedapps.16=onenote,onedrive"),
+                "三件套应以小写排除 OneNote / OneDrive");
+            Equal("Home2024Retail.16_zh-CN_x-none", cfg.ProductAdd);
+        }
+
+        private static void TestSingleProducts()
+        {
+            string retail = ProductCatalog.SingleId("2024", false);
+            string volume = ProductCatalog.SingleId("2024", true);
+            True(ProductCatalog.IsSingle(retail), "应识别单产品 Retail");
+            True(ProductCatalog.IsSingle(volume), "应识别单产品 VL");
+            Equal("2024", ProductCatalog.SingleYear(retail));
+            True(!ProductCatalog.IsSingleVolume(retail), "Retail 不应是 VL");
+            True(ProductCatalog.IsSingleVolume(volume), "VL 应识别为批量");
+
+            string[] retailApps = ProductCatalog.SingleAppsFor("2024", false);
+            True(Array.IndexOf(retailApps, "Word") >= 0, "单产品应含 Word");
+            True(Array.IndexOf(retailApps, "Publisher") < 0, "2024 不应有 Publisher");
+            True(Array.IndexOf(retailApps, "Lync") < 0, "2024 Retail 没有 Skype SKU");
+
+            string[] volumeApps = ProductCatalog.SingleAppsFor("2024", true);
+            True(Array.IndexOf(volumeApps, "Lync") >= 0, "2024 VL 应含 Skype");
+
+            Equal("Word2024Retail", ProductCatalog.SingleSku("Word", "2024", false));
+            Equal("SkypeforBusiness2024Volume", ProductCatalog.SingleSku("Lync", "2024", true));
+
+            InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = retail;
+            cfg.SingleApps = new List<string> { "Word", "Excel", "PowerPoint" };
+            cfg.Normalize();
+            Equal(3, cfg.ResolveProductIds().Count);
+            True(cfg.ProductAdd.Contains("Word2024Retail.16_zh-CN_x-none|Excel2024Retail.16_zh-CN_x-none|PowerPoint2024Retail.16_zh-CN_x-none"),
+                "单产品 productstoadd 应拼多个 SKU");
+
+            C2RSource source = new C2RSource();
+            source.RootPath = NewTempDir() + Path.DirectorySeparatorChar;
+            source.Version = "16.0.1.2";
+            source.Arch = "x64";
+            string args = C2RInstaller.BuildArguments(source, cfg);
+            True(!args.Contains("excludedapps.16"), "单产品模式不应写 excludedapps");
+
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "Word2024Retail";
+            cfg.Normalize();
+            True(ProductCatalog.IsSingle(cfg.Product), "旧单 SKU 应迁移为单产品模式");
+            Equal(1, cfg.SingleApps.Count);
+            Equal("Word", cfg.SingleApps[0]);
         }
 
         private static void TestOsppStatus()

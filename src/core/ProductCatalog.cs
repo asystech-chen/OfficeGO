@@ -12,6 +12,12 @@ namespace OfficeInstaller.Core
         public string[] Apps;
         /// <summary>单应用产品：组件固定，不可取消。</summary>
         public bool LockApps;
+        /// <summary>单产品模式（勾选多个独立 SKU），不是真正的套件。</summary>
+        public bool IsSingle;
+        public string Year;
+        public bool IsVolume;
+        /// <summary>旧目录里的独立应用 SKU（Word2024Retail 等），UI 不再列出。</summary>
+        public bool IsIndividualSku;
 
         public ProductEntry(string id, string name, string category)
         {
@@ -20,6 +26,14 @@ namespace OfficeInstaller.Core
             Category = category;
             Apps = ProductCatalog.AppsFor(id);
             LockApps = Apps != null && Apps.Length == 1;
+            IsSingle = ProductCatalog.IsSingle(id);
+            Year = ProductCatalog.SingleYear(id);
+            IsVolume = ProductCatalog.IsSingleVolume(id);
+            string legacyYear;
+            bool legacyVolume;
+            string legacyApp;
+            IsIndividualSku = ProductCatalog.TryParseLegacySingle(
+                id, out legacyYear, out legacyVolume, out legacyApp);
         }
 
         public override string ToString()
@@ -50,6 +64,165 @@ namespace OfficeInstaller.Core
         };
 
         public static readonly List<ProductEntry> All = Build();
+
+        /// <summary>Years that support the "single product" (individual SKU) mode.</summary>
+        public static readonly string[] SingleYears = { "2024", "2021", "2019", "2016" };
+
+        public static string TypeForYear(string year)
+        {
+            if (year == "2024") return TypeOffice2024;
+            if (year == "2021") return TypeOffice2021;
+            if (year == "2019") return TypeOffice2019;
+            return TypeOffice2016;
+        }
+
+        public static string YearOfType(string type)
+        {
+            if (string.Equals(type, TypeOffice2024, StringComparison.OrdinalIgnoreCase)) return "2024";
+            if (string.Equals(type, TypeOffice2021, StringComparison.OrdinalIgnoreCase)) return "2021";
+            if (string.Equals(type, TypeOffice2019, StringComparison.OrdinalIgnoreCase)) return "2019";
+            if (string.Equals(type, TypeOffice2016, StringComparison.OrdinalIgnoreCase)) return "2016";
+            return null;
+        }
+
+        private const string SinglePrefix = "__Single";
+
+        public static string SingleId(string year, bool volume)
+        {
+            return SinglePrefix + year + (volume ? "Volume" : "Retail");
+        }
+
+        public static bool IsSingle(string id)
+        {
+            return !string.IsNullOrEmpty(id) &&
+                id.StartsWith(SinglePrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string SingleYear(string id)
+        {
+            if (!IsSingle(id))
+            {
+                return null;
+            }
+            string value = id.Substring(SinglePrefix.Length);
+            return value.Length >= 4 ? value.Substring(0, 4) : null;
+        }
+
+        public static bool IsSingleVolume(string id)
+        {
+            return IsSingle(id) && id.EndsWith("Volume", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Individual apps that Microsoft actually sells for the given year and
+        /// flavor. Some apps (OneNote, Skype for Business) only exist in one
+        /// flavor, so they are not offered everywhere.
+        /// </summary>
+        public static string[] SingleAppsFor(string year, bool volume)
+        {
+            List<string> apps = new List<string> { "Word", "Excel", "PowerPoint", "Outlook", "Access" };
+            if (!string.Equals(year, "2024", StringComparison.Ordinal))
+            {
+                apps.Add("Publisher");
+            }
+            if (string.Equals(year, "2016", StringComparison.Ordinal))
+            {
+                apps.Add("OneNote");
+            }
+            else if (string.Equals(year, "2021", StringComparison.Ordinal) && !volume)
+            {
+                apps.Add("OneNote");
+            }
+            // 2024 has no retail Skype SKU; the other years have both flavors.
+            if (!string.Equals(year, "2024", StringComparison.Ordinal) || volume)
+            {
+                apps.Add("Lync");
+            }
+            return apps.ToArray();
+        }
+
+        /// <summary>Maps a checked component to its individual C2R product ID.</summary>
+        public static string SingleSku(string app, string year, bool volume)
+        {
+            string suffix = volume ? "Volume" : "Retail";
+            string name = app ?? string.Empty;
+            if (string.Equals(name, "Lync", StringComparison.OrdinalIgnoreCase))
+            {
+                name = "SkypeForBusiness";
+            }
+
+            string result = string.Equals(year, "2016", StringComparison.Ordinal)
+                ? name + suffix
+                : name + year + suffix;
+            ProductEntry entry = Find(result);
+            return entry != null ? entry.Id : result;
+        }
+
+        /// <summary>
+        /// Recognizes legacy individual SKUs (e.g. Word2024Retail) so old INI
+        /// files can be migrated to the single-product mode.
+        /// </summary>
+        public static bool TryParseLegacySingle(string id, out string year, out bool volume, out string app)
+        {
+            year = null;
+            volume = false;
+            app = null;
+            if (string.IsNullOrWhiteSpace(id) || IsSingle(id))
+            {
+                return false;
+            }
+
+            string value = id.Trim();
+            string lower = value.ToLowerInvariant();
+            if (!lower.EndsWith("retail") && !lower.EndsWith("volume"))
+            {
+                return false;
+            }
+            volume = lower.EndsWith("volume");
+            lower = lower.Substring(0, lower.Length - 6);
+
+            string[] apps = { "powerpoint", "skypeforbusiness", "onenote", "outlook", "publisher", "excel", "access", "word" };
+            string matched = null;
+            foreach (string candidate in apps)
+            {
+                if (lower.StartsWith(candidate, StringComparison.Ordinal))
+                {
+                    matched = candidate;
+                    break;
+                }
+            }
+            if (matched == null)
+            {
+                return false;
+            }
+
+            string rest = lower.Substring(matched.Length);
+            if (rest.Length == 4 && (rest == "2019" || rest == "2021" || rest == "2024"))
+            {
+                year = rest;
+            }
+            else if (rest.Length != 0)
+            {
+                return false;
+            }
+            else
+            {
+                year = "2016";
+            }
+
+            switch (matched)
+            {
+                case "powerpoint": app = "PowerPoint"; break;
+                case "skypeforbusiness": app = "Lync"; break;
+                case "onenote": app = "OneNote"; break;
+                case "outlook": app = "Outlook"; break;
+                case "publisher": app = "Publisher"; break;
+                case "excel": app = "Excel"; break;
+                case "access": app = "Access"; break;
+                default: app = "Word"; break;
+            }
+            return true;
+        }
 
         public static List<ProductEntry> ByType(string type)
         {
@@ -87,6 +260,10 @@ namespace OfficeInstaller.Core
             if (value.StartsWith("o365") || value.StartsWith("mondo"))
             {
                 return null;
+            }
+            if (IsSingle(productId))
+            {
+                return SingleYear(productId);
             }
             if (value.Contains("2024"))
             {
@@ -149,6 +326,19 @@ namespace OfficeInstaller.Core
                 return "Current";
             }
 
+            if (IsSingle(productId))
+            {
+                if (!IsSingleVolume(productId))
+                {
+                    return "Current";
+                }
+                string singleYear = SingleYear(productId);
+                if (singleYear == "2024") return "PerpetualVL2024";
+                if (singleYear == "2021") return "PerpetualVL2021";
+                if (singleYear == "2019") return "PerpetualVL2019";
+                return "Current";
+            }
+
             string value = productId.Trim();
             if (!value.EndsWith("Volume", StringComparison.OrdinalIgnoreCase))
             {
@@ -175,6 +365,11 @@ namespace OfficeInstaller.Core
             if (string.IsNullOrWhiteSpace(id))
             {
                 return null;
+            }
+
+            if (IsSingle(id))
+            {
+                return SingleAppsFor(SingleYear(id), IsSingleVolume(id));
             }
 
             string v = id.Trim().ToLowerInvariant();
@@ -309,6 +504,8 @@ namespace OfficeInstaller.Core
             Add(list, "Office 2024", "Visio Professional 2024（批量）", "VisioPro2024Volume");
             Add(list, "Office 2024", "Visio Standard 2024（批量）", "VisioStd2024Volume");
             Add(list, "Office 2024", "Skype for Business 2024（批量）", "SkypeforBusiness2024Volume");
+            AddSingle(list, "Office 2024", "2024", false);
+            AddSingle(list, "Office 2024", "2024", true);
 
             Add(list, "Office 2021", "Office 专业增强版 2021", "ProPlus2021Retail");
             Add(list, "Office 2021", "Office 专业版 2021", "Professional2021Retail");
@@ -341,6 +538,8 @@ namespace OfficeInstaller.Core
             Add(list, "Office 2021", "Visio Professional 2021（批量）", "VisioPro2021Volume");
             Add(list, "Office 2021", "Visio Standard 2021（批量）", "VisioStd2021Volume");
             Add(list, "Office 2021", "Skype for Business 2021（批量）", "SkypeforBusiness2021Volume");
+            AddSingle(list, "Office 2021", "2021", false);
+            AddSingle(list, "Office 2021", "2021", true);
 
             Add(list, "Office 2019", "Office 专业增强版 2019", "ProPlus2019Retail");
             Add(list, "Office 2019", "Office 标准版 2019", "Standard2019Retail");
@@ -367,6 +566,8 @@ namespace OfficeInstaller.Core
             Add(list, "Office 2019", "Visio Professional 2019（批量）", "VisioPro2019Volume");
             Add(list, "Office 2019", "Visio Standard 2019（批量）", "VisioStd2019Volume");
             Add(list, "Office 2019", "Skype for Business 2019（批量）", "SkypeForBusiness2019Volume");
+            AddSingle(list, "Office 2019", "2019", false);
+            AddSingle(list, "Office 2019", "2019", true);
 
             Add(list, "Office 2016", "Office 专业增强版 2016（批量）", "ProPlusVolume");
             Add(list, "Office 2016", "Office 标准版 2016（批量）", "StandardVolume");
@@ -386,12 +587,21 @@ namespace OfficeInstaller.Core
             Add(list, "Office 2016", "Office 专业版 2016（零售）", "ProfessionalRetail");
             Add(list, "Office 2016", "Office 家庭与学生版 2016（零售）", "HomeStudentRetail");
             Add(list, "Office 2016", "Office 家庭与企业版 2016（零售）", "HomeBusinessRetail");
+            AddSingle(list, "Office 2016", "2016", false);
+            AddSingle(list, "Office 2016", "2016", true);
 
             return list;
         }
 
         private static void Add(List<ProductEntry> list, string category, string name, string id)
         {
+            list.Add(new ProductEntry(id, name, category));
+        }
+
+        private static void AddSingle(List<ProductEntry> list, string category, string year, bool volume)
+        {
+            string id = SingleId(year, volume);
+            string name = "单个产品（" + (volume ? "VL" : "Retail") + "）";
             list.Add(new ProductEntry(id, name, category));
         }
     }

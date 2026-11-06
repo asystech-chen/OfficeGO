@@ -241,6 +241,7 @@ namespace OfficeInstaller
                         return string.Empty;
                     }
 
+                    ProcessTracker.Register(process);
                     Task<string> stdout = process.StandardOutput.ReadToEndAsync();
                     Task<string> stderr = process.StandardError.ReadToEndAsync();
 
@@ -252,6 +253,7 @@ namespace OfficeInstaller
                     }
 
                     string output = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
+                    ProcessTracker.Unregister(process);
                     log.Debug("OSPP " + ActivationRules.MaskArguments(arguments) + " => " + Excerpt(output));
                     return output;
                 }

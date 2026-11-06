@@ -15,7 +15,7 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AppConfig></AppConfig>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Company>ASYS科技</Company>
     <Product>Office 安装器</Product>
     <Description>Office Click-to-Run 安装器</Description>

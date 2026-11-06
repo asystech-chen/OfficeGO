@@ -6,7 +6,7 @@ namespace OfficeInstaller.Core
     /// <summary>Office Click-to-Run constants: channel GUIDs, LCIDs, CDN layout.</summary>
     public static class C2RConstants
     {
-        public const string CdnBase = "https://officecdn.microsoft.com/db";
+        public const string CdnBase = "http://officecdn.microsoft.com/db";
         public const string VersionApi = "https://mrodevicemgr.officeapps.live.com/mrodevicemgrsvc/api/v2/C2RReleaseData";
 
         // Canonical channel name -> audience FFN (channel GUID).

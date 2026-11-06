@@ -77,20 +77,28 @@ namespace OfficeInstaller.Core
                     throw new InstallerException("无法启动 OfficeClickToRun.exe");
                 }
 
+                ProcessTracker.Register(process);
                 log.Info("安装已启动，PID=" + process.Id);
-                int waited = 0;
-                while (!process.WaitForExit(1000))
+                try
                 {
-                    waited++;
-                    if (waited % 60 == 0)
+                    int waited = 0;
+                    while (!process.WaitForExit(1000))
                     {
-                        log.Info("安装进行中... 已等待 " + waited + " 秒");
+                        waited++;
+                        if (waited % 60 == 0)
+                        {
+                            log.Info("安装进行中... 已等待 " + waited + " 秒");
+                        }
+                        if (waited > InstallTimeoutSeconds)
+                        {
+                            try { process.Kill(); } catch { }
+                            throw new InstallerException("安装超时（" + InstallTimeoutSeconds + " 秒）");
+                        }
                     }
-                    if (waited > InstallTimeoutSeconds)
-                    {
-                        try { process.Kill(); } catch { }
-                        throw new InstallerException("安装超时（" + InstallTimeoutSeconds + " 秒）");
-                    }
+                }
+                finally
+                {
+                    ProcessTracker.Unregister(process);
                 }
 
                 log.Info("安装进程退出，ExitCode=" + process.ExitCode +
@@ -291,10 +299,11 @@ namespace OfficeInstaller.Core
             sb.Append(" baseurl.16=\"").Append(baseUrl).Append("\"");
             sb.Append(" productstoadd=\"").Append(cfg.ProductAdd).Append("\"");
 
-            if (cfg.ExcludedApps != null && cfg.ExcludedApps.Count > 0)
+            if (!ProductCatalog.IsSingle(cfg.Product) &&
+                cfg.ExcludedApps != null && cfg.ExcludedApps.Count > 0)
             {
                 sb.Append(" ").Append(cfg.Product).Append(".excludedapps.16=");
-                sb.Append(string.Join(",", cfg.ExcludedApps.ToArray()));
+                sb.Append(ExcludedAppsArgument(cfg));
             }
 
             sb.Append(" flt.useexptransportinplacepl=disabled");
@@ -331,10 +340,11 @@ namespace OfficeInstaller.Core
             sb.Append(" baseurl.16=\"").Append(cdn).Append("\"");
             sb.Append(" productstoadd=\"").Append(cfg.ProductAdd).Append("\"");
 
-            if (cfg.ExcludedApps != null && cfg.ExcludedApps.Count > 0)
+            if (!ProductCatalog.IsSingle(cfg.Product) &&
+                cfg.ExcludedApps != null && cfg.ExcludedApps.Count > 0)
             {
                 sb.Append(" ").Append(cfg.Product).Append(".excludedapps.16=");
-                sb.Append(string.Join(",", cfg.ExcludedApps.ToArray()));
+                sb.Append(ExcludedAppsArgument(cfg));
             }
 
             sb.Append(" flt.useexptransportinplacepl=disabled");
@@ -345,6 +355,20 @@ namespace OfficeInstaller.Core
             sb.Append(" flt.usebingaddononupdate=disabled");
 
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// OfficeClickToRun matches excluded app names case-sensitively and
+        /// expects lowercase values; "OneNote" is silently ignored.
+        /// </summary>
+        private static string ExcludedAppsArgument(InstallConfig cfg)
+        {
+            List<string> values = new List<string>();
+            foreach (string app in cfg.ExcludedApps)
+            {
+                values.Add((app ?? string.Empty).Trim().ToLowerInvariant());
+            }
+            return string.Join(",", values.ToArray());
         }
 
         /// <summary>
