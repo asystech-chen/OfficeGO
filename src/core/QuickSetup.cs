@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace OfficeInstaller.Core
@@ -10,7 +9,8 @@ namespace OfficeInstaller.Core
     {
         InvalidFormat,
         Unknown,
-        Recognized
+        Recognized,
+        WindowsKey
     }
 
     public sealed class KeyLookupResult
@@ -20,6 +20,12 @@ namespace OfficeInstaller.Core
         public string ProductName;
         public string Channel;
         public bool IsVolume;
+        public string KeyType;
+        public string PartNumber;
+        public string Description;
+        public string Message;
+        /// <summary>Key is redeemed/bound to an account; OSPP must not use it.</summary>
+        public bool AccountBound;
     }
 
     /// <summary>Product preset for the "three core apps" quick button.</summary>
@@ -45,60 +51,6 @@ namespace OfficeInstaller.Core
 
         /// <summary>Fallback for Windows 7, which cannot install the 2024 package.</summary>
         public const string ThreeAppProductWin7 = "HomeStudentRetail";
-
-        /// <summary>
-        /// Public KMS client keys (GVLK) hashed with SHA-256. The project does
-        /// not embed product keys; hashes are enough to recognize a key the
-        /// user already owns and avoids shipping key material.
-        /// </summary>
-        private static readonly Dictionary<string, string> KnownKeyHashes =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "58ba1749e639cdac0bbe69cd7f9dae69722087cb8f13dc0d7a71a35c10312f3c", "ProPlusVolume" },
-                { "0388dbf62aded45f6c150a70060b0091d0edea960613ecd33c415bc6d077d7da", "StandardVolume" },
-                { "d3b808091e180999847195e1651915410cfdde125a9977f02cb0c9a54d5b7858", "MondoVolume" },
-
-                { "b703ac5030b711ae2227d16f4d242973bd8c918a4ac47e715fd527f53900a679", "ProPlus2019Volume" },
-                { "47d6c085dd3b974c463f9a0c9f7f1f9cf61140dcddbd446bebfbf495b0c1baf0", "Standard2019Volume" },
-                { "c4fa99e58dce2d714cee154ceb54d022eeb04a6009349236c4d506a5aa28e90f", "Access2019Volume" },
-                { "0d9e7294bdf513f3abf695ee33bfdf5c4264160c6a44385fee5ab5d202749afa", "Excel2019Volume" },
-                { "1ff2280eb3de4d688561e161cb4ab1f26c524b0e62719c69b83e184ece850266", "Outlook2019Volume" },
-                { "a4f7bfaa29a705687248adad81badbba5eb882cef0cd7d01cf2cbbd0ea8ce9ba", "PowerPoint2019Volume" },
-                { "07f96ec729aa04830db77f3675d33343a0f871df5917f49709a72fa1a7b3119a", "Publisher2019Volume" },
-                { "16d97fe0772cd04524b9cd24bcd300ac310c9293a949e66e2d799dc5527eafb3", "SkypeForBusiness2019Volume" },
-                { "720debcbebab3cdcc274443e116471428b5fa119d7e092a1a6880693ceb618d1", "Word2019Volume" },
-                { "50edb2fa033dc4f1a810bda1ce72427c36880e6d66f859822c6acb37c29cab8f", "ProjectPro2019Volume" },
-                { "0e87c30e83cd972d6affd53e4ed82744c2836315cf4bf53c0bc4c3c469e4e750", "ProjectStd2019Volume" },
-                { "1e3960c603f408290e4c2b600eab2488e21b0556d01b57bf8a15f6a1aa839f35", "VisioPro2019Volume" },
-                { "13b6d604b11953de132ffbbe70ca7abed9d3732ce0f2f2664b38cad809efaeef", "VisioStd2019Volume" },
-
-                { "78d27d261ee6ff075fce294ad19853bde09083ba118f6a37e364a98c7d60435c", "ProPlus2021Volume" },
-                { "1a46ec9446c429c8f88e74ad5873ee0551733e4382baa016ad13d5ab6a30c79d", "Standard2021Volume" },
-                { "ca63c754ccd526ae65dc35e8f7947bb8e2248ad3cf9ccf2b5b20b4da16dd9fa7", "Access2021Volume" },
-                { "01fa9b34b9d1e2f5fe491489146364ecab1b7323238dff95874c6d6a86764838", "Excel2021Volume" },
-                { "9105fae8ed119298e37fdcf69406dfbe5c52990f5ecc8930dc25777a3e4ad9ad", "Outlook2021Volume" },
-                { "bef51206dce2b71d5845d5a65b0ae0b137d9d8cba2dcba3b0968dfd974433c32", "PowerPoint2021Volume" },
-                { "bccb51de4215762c718bc9c9767fe91da59df3faee67e43fe13d17174f8b2d43", "Publisher2021Volume" },
-                { "ed3c3037a3d52993e71999532b62fedbce1c8b032a807e04d1cc05f0eef30be9", "SkypeForBusiness2021Volume" },
-                { "4f66485be42b43b514face40089b2f72b7373dce54f730157347c4861557aa00", "Word2021Volume" },
-                { "2b4337fa4594042913e8e53fdbfbadf9a70f62894585be6d41be320381e86609", "ProjectPro2021Volume" },
-                { "ecd95d0fd4f38681f1d87dd7b693a5d53e40a073e6c2b8828ff88e8285b23051", "ProjectStd2021Volume" },
-                { "2c0d93aa19132884dfb4082a7d76960e5111c305223d63089c574850941b28cc", "VisioPro2021Volume" },
-                { "8ae89c35f8bd18c1967630be36d5f2b05824ca3195eae070c0a775a6d405d72b", "VisioStd2021Volume" },
-
-                { "d0a13ac62dc0f01254cd367291fc9a35eef2820fb3b2fd9817015da28eb26f35", "ProPlus2024Volume" },
-                { "a56dcd17bf7ed5e59fb5911e62db8ef7af6bdcd8c863ac36e17e35048b57db4c", "Standard2024Volume" },
-                { "18aa7eec55472e6bffb76afbc13d9b0e1293770ece061e2223cd95f3762f88f6", "Access2024Volume" },
-                { "70102932deda67cf1ebe9f3ccc1f8f3a3150322c34538058c8097cb4e7d6b102", "Excel2024Volume" },
-                { "b0982f17b02adfbb64dfcbbb63f0fa3eee12ef62816379f7cc9b48d8c517d087", "Outlook2024Volume" },
-                { "e355a0b0d2b7d8171a398022f274adedbf5c168bb12510da371157d3dba04d07", "PowerPoint2024Volume" },
-                { "5b6f3c7a381d49052235ad91993b3a86ef4bfe8f25b5b9f4631ccc1ce8b0f469", "SkypeForBusiness2024Volume" },
-                { "154cdc770c3802be446435174440ecc251516ec5077bc59c769174b69be5cdd3", "Word2024Volume" },
-                { "779c1557fb71a73c86e3edb9303ec36e74e73bc7fbc893a4b490a4d6ec890529", "ProjectPro2024Volume" },
-                { "778cefc0d01469ba5c8b442ae8f7e4290ef8316f615940e4dba9481c3b84c7b4", "ProjectStd2024Volume" },
-                { "d3f3f17ffc6d4b2b8cf0275b692d51d6c94a3b66b4cd48527eabdf5994bf4fe0", "VisioPro2024Volume" },
-                { "d68aac165f556377404f9bb8786973ae91f927986124e9d6388268f83e2d4805", "VisioStd2024Volume" }
-            };
 
         /// <summary>
         /// Preset for a user who only wants Word, Excel and PowerPoint.
@@ -148,55 +100,143 @@ namespace OfficeInstaller.Core
         }
 
         /// <summary>
-        /// Recognizes product keys that can be resolved offline. Only public
-        /// KMS client keys are knowable; retail and MAK keys are unique and
-        /// cannot be mapped to a product without contacting Microsoft.
+        /// Recognizes a product key offline. Office 2013+ and Windows 8+ keys
+        /// carry their SKU group id inside the key, so retail, MAK, GVLK and
+        /// OEM keys can all be resolved without contacting Microsoft.
         /// </summary>
         public static KeyLookupResult MatchKey(string key)
         {
             KeyLookupResult result = new KeyLookupResult();
-            if (!ActivationRules.LooksLikeProductKey(key))
+
+            string canonical;
+            string digits;
+            string formatError = ProductKeyFormat.Validate(key, out canonical, out digits);
+            if (formatError != null)
             {
                 result.Status = KeyLookupStatus.InvalidFormat;
+                result.Message = formatError;
                 return result;
             }
 
-            string productId;
-            if (!KnownKeyHashes.TryGetValue(HashKey(key), out productId))
+            DecodedProductKey decoded;
+            if (!KeyDecoder.TryDecode(canonical, out decoded))
+            {
+                result.Status = KeyLookupStatus.InvalidFormat;
+                result.Message = "无法解析该密钥，请检查是否输入正确。";
+                return result;
+            }
+            if (!decoded.ChecksumValid)
+            {
+                result.Status = KeyLookupStatus.InvalidFormat;
+                result.Message = "密钥校验位不正确，可能有个字符输错了。";
+                return result;
+            }
+
+            BindingKeyInfo binding;
+            if (KnownBindingKeys.TryGet(decoded.Group, out binding))
+            {
+                ProductEntry bound = ProductCatalog.Find(binding.ProductId);
+                if (bound != null)
+                {
+                    result.Status = KeyLookupStatus.Recognized;
+                    result.ProductId = bound.Id;
+                    result.ProductName = bound.Name;
+                    result.Channel = ProductCatalog.RecommendedChannel(bound.Id);
+                    result.IsVolume = false;
+                    result.AccountBound = true;
+                    result.KeyType = "Retail:Binding";
+                    result.Description = binding.ProductName;
+                    result.Message = binding.Note;
+                    return result;
+                }
+            }
+
+            KeyEntryInfo info;
+            if (!KeyDatabase.TryResolve(decoded, out info))
             {
                 result.Status = KeyLookupStatus.Unknown;
+                result.Message = "格式和校验位都正确，但不在已收录的产品表中。\r\n" +
+                                 "这类密钥可能是兑换型/订阅型（需在 setup.office.com 或 Microsoft 账户中兑换），也可能是较新的 SKU。";
                 return result;
             }
 
-            ProductEntry entry = ProductCatalog.Find(productId);
+            result.KeyType = info.KeyType;
+            result.PartNumber = info.PartNumber;
+            result.Description = info.Description;
+            result.ProductName = info.Description;
+
+            if (info.Family == KeyFamily.Windows)
+            {
+                result.Status = KeyLookupStatus.WindowsKey;
+                result.Message = "这是 Windows 密钥（" + info.Description + "），不是 Office 密钥。";
+                return result;
+            }
+
+            string productId = MapEditionToProduct(info.Edition);
+            ProductEntry entry = productId == null ? null : ProductCatalog.Find(productId);
+            if (entry == null)
+            {
+                result.Status = KeyLookupStatus.Unknown;
+                result.Message = "识别到 " + info.Description + "，但该产品不在当前目录中，请手动选择。";
+                return result;
+            }
+
             result.Status = KeyLookupStatus.Recognized;
-            result.ProductId = entry != null ? entry.Id : productId;
-            result.ProductName = entry != null ? entry.Name : productId;
-            result.Channel = ProductCatalog.RecommendedChannel(result.ProductId);
-            result.IsVolume = result.ProductId.EndsWith("Volume", StringComparison.OrdinalIgnoreCase);
+            result.ProductId = entry.Id;
+            result.ProductName = entry.Name;
+            result.Channel = ProductCatalog.RecommendedChannel(entry.Id);
+            result.IsVolume = entry.Id.EndsWith("Volume", StringComparison.OrdinalIgnoreCase);
+            result.AccountBound = RequiresAccount(info.Eula);
+            if (result.AccountBound)
+            {
+                result.Message = "该密钥是兑换/绑定型（" + info.Description + "）。" +
+                                 "请到 setup.office.com 兑换并绑定 Microsoft 账户。" +
+                                 "仍可继续安装所选产品，安装后登录该账户即可激活；本工具不会把密钥写入 OSPP。";
+            }
             return result;
         }
 
-        private static string HashKey(string key)
+        /// <summary>
+        /// Only perpetual and volume keys can be installed with OSPP. PIN,
+        /// subscription, trial, free and grace keys must be redeemed or are
+        /// not sellable at all.
+        /// </summary>
+        private static bool RequiresAccount(string eula)
         {
-            string normalized = (key ?? string.Empty)
-                .Replace("-", string.Empty)
-                .Replace(" ", string.Empty)
-                .Trim()
-                .ToUpperInvariant();
-
-            byte[] bytes;
-            using (SHA256 sha = SHA256.Create())
+            string value = (eula ?? string.Empty).Trim().ToLowerInvariant();
+            if (value.Length == 0)
             {
-                bytes = sha.ComputeHash(Encoding.ASCII.GetBytes(normalized));
+                return false;
             }
+            return value != "ltperp" && value != "ltmak" && value != "ltkms";
+        }
 
-            StringBuilder text = new StringBuilder(bytes.Length * 2);
-            foreach (byte value in bytes)
+        /// <summary>
+        /// Maps a pkeyconfig `EditionId` onto our catalog id. Grace-period
+        /// editions share the same product; OEM keys keep their retail
+        /// edition name.
+        /// </summary>
+        private static string MapEditionToProduct(string edition)
+        {
+            if (string.IsNullOrWhiteSpace(edition))
             {
-                text.Append(value.ToString("x2"));
+                return null;
             }
-            return text.ToString();
+            string value = edition.Trim();
+            if (ProductCatalog.Find(value) != null)
+            {
+                return value;
+            }
+            const string grace = "_Grace";
+            if (value.EndsWith(grace, StringComparison.OrdinalIgnoreCase))
+            {
+                string baseEdition = value.Substring(0, value.Length - grace.Length);
+                if (ProductCatalog.Find(baseEdition) != null)
+                {
+                    return baseEdition;
+                }
+            }
+            return null;
         }
     }
 }

@@ -87,14 +87,15 @@ namespace OfficeInstaller.Core
             return licensed && !unlicensed;
         }
 
-        /// <summary>Office product keys are 25 characters in five groups of five.</summary>
+        /// <summary>
+        /// Office product keys are 25 characters from the product-key
+        /// alphabet, grouped five by five, with exactly one `N` marker.
+        /// </summary>
         public static bool LooksLikeProductKey(string key)
         {
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                return false;
-            }
-            return Regex.IsMatch(key.Trim(), @"^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$", RegexOptions.IgnoreCase);
+            string canonical;
+            string digits;
+            return ProductKeyFormat.Validate(key, out canonical, out digits) == null;
         }
 
         /// <summary>Never log a full product key; keep the last group only.</summary>

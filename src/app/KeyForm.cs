@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
@@ -6,17 +7,18 @@ using OfficeInstaller.Core;
 namespace OfficeInstaller
 {
     /// <summary>
-    /// Small dialog that asks for a product key and recognizes it offline.
-    /// Only public KMS client keys can be resolved; retail and MAK keys are
-    /// unique and cannot be mapped to a product without contacting Microsoft.
+    /// Small dialog that asks for a product key, formats it as the user
+    /// types and recognizes the product offline (Office 2013+ keys carry
+    /// their SKU group id inside the key).
     /// </summary>
     public sealed class KeyForm : Form
     {
         private readonly TextBox _key;
-        private readonly CheckBox _show;
         private readonly Label _status;
+        private readonly LinkLabel _redeem;
         private readonly Button _ok;
         private KeyLookupResult _match;
+        private bool _formatting;
 
         public string ProductKey { get; private set; }
         public KeyLookupResult Match { get { return _match; } }
@@ -32,34 +34,32 @@ namespace OfficeInstaller
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(520, 190);
+            ClientSize = new Size(560, 252);
             Font = new Font("Microsoft YaHei UI", 9F);
 
             Label label = new Label();
-            label.Text = "请粘贴你的 Office 产品密钥：";
+            label.Text = "请粘贴你的 Office 产品密钥（会自动补上短横线）：";
             label.AutoSize = true;
             label.Location = new Point(16, 16);
 
             _key = new TextBox();
             _key.Location = new Point(18, 42);
-            _key.Width = 484;
-            _key.PasswordChar = '●';
+            _key.Width = 524;
             _key.Font = new Font("Consolas", 10.5F, FontStyle.Regular);
-            _key.TextChanged += delegate { UpdateStatus(); };
-
-            _show = new CheckBox();
-            _show.Text = "显示";
-            _show.AutoSize = true;
-            _show.Location = new Point(18, 74);
-            _show.CheckedChanged += delegate
-            {
-                _key.PasswordChar = _show.Checked ? '\0' : '●';
-            };
+            _key.MaxLength = ProductKeyFormat.FormattedLength;
+            _key.TextChanged += delegate { Reformat(); };
 
             _status = new Label();
-            _status.Location = new Point(18, 100);
-            _status.Size = new Size(484, 42);
+            _status.Location = new Point(18, 76);
+            _status.Size = new Size(524, 74);
             _status.Text = "请输入 25 位产品密钥。";
+
+            _redeem = new LinkLabel();
+            _redeem.Text = "打开 setup.office.com 兑换 →";
+            _redeem.AutoSize = true;
+            _redeem.Location = new Point(18, 154);
+            _redeem.Visible = false;
+            _redeem.LinkClicked += delegate { OpenSetupPage(); };
 
             Button cancel = new Button();
             cancel.Text = "取消";
@@ -82,10 +82,10 @@ namespace OfficeInstaller
             buttons.Controls.Add(cancel);
             buttons.Controls.Add(_ok);
 
+            Controls.Add(_redeem);
             Controls.Add(_status);
             Controls.Add(_key);
             Controls.Add(label);
-            Controls.Add(_show);
             Controls.Add(buttons);
 
             AcceptButton = _ok;
@@ -103,11 +103,40 @@ namespace OfficeInstaller
             UpdateStatus();
         }
 
+        /// <summary>Uppercases, drops invalid characters and inserts dashes while typing.</summary>
+        private void Reformat()
+        {
+            if (_formatting)
+            {
+                return;
+            }
+            _formatting = true;
+            try
+            {
+                int caret = _key.SelectionStart;
+                int newCaret;
+                bool hadInvalid;
+                bool hadOverflow;
+                string formatted = ProductKeyFormat.Format(_key.Text, caret, out newCaret, out hadInvalid, out hadOverflow);
+                if (formatted != _key.Text)
+                {
+                    _key.Text = formatted;
+                    _key.SelectionStart = Math.Min(newCaret, formatted.Length);
+                }
+                UpdateStatus();
+            }
+            finally
+            {
+                _formatting = false;
+            }
+        }
+
         private void UpdateStatus()
         {
             KeyLookupResult match = QuickSetup.MatchKey(_key.Text);
             _match = null;
             _ok.Enabled = false;
+            _redeem.Visible = false;
 
             if (string.IsNullOrWhiteSpace(_key.Text))
             {
@@ -119,22 +148,51 @@ namespace OfficeInstaller
             if (match.Status == KeyLookupStatus.InvalidFormat)
             {
                 _status.ForeColor = Color.Firebrick;
-                _status.Text = "格式不正确：应为 5 组、每组 5 位，例如 XXXXX-XXXXX-XXXXX-XXXXX-XXXXX。";
+                _status.Text = match.Message ?? "密钥格式不正确。";
+                return;
+            }
+
+            if (match.Status == KeyLookupStatus.WindowsKey)
+            {
+                _status.ForeColor = Color.DarkOrange;
+                _status.Text = match.Message;
                 return;
             }
 
             if (match.Status == KeyLookupStatus.Unknown)
             {
                 _status.ForeColor = Color.Firebrick;
-                _status.Text = "无法识别该密钥对应的版本，无法自动选择。\r\n" +
-                               "零售版和 MAK 密钥不包含可离线解析的版本信息，请取消后手动选择。";
+                _status.Text = match.Message ?? "无法识别该密钥对应的版本。";
                 return;
             }
 
             _match = match;
             _ok.Enabled = true;
             _status.ForeColor = Color.ForestGreen;
-            _status.Text = "识别为：" + match.ProductName + "（" + match.ProductId + "）";
+            if (match.AccountBound)
+            {
+                _status.Text = "识别为：" + match.ProductName + "（绑定型密钥）\r\n" +
+                               "仍可继续安装；请到 setup.office.com 兑换并绑定账户，安装后登录激活。";
+                _redeem.Visible = true;
+            }
+            else
+            {
+                _status.Text = "识别为：" + match.ProductName + "\r\n" +
+                               "类型：" + (match.KeyType ?? "-") + "    部件号：" + (match.PartNumber ?? "-");
+            }
+        }
+
+        private static void OpenSetupPage()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("https://setup.office.com") { UseShellExecute = true });
+            }
+            catch
+            {
+                MessageBox.Show("无法打开浏览器，请手动访问 https://setup.office.com",
+                    "Office 安装器", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
 
         private void AcceptKey()
@@ -143,7 +201,13 @@ namespace OfficeInstaller
             {
                 return;
             }
-            ProductKey = _key.Text.Trim();
+            string canonical;
+            string digits;
+            if (ProductKeyFormat.Validate(_key.Text, out canonical, out digits) != null)
+            {
+                return;
+            }
+            ProductKey = canonical;
             DialogResult = DialogResult.OK;
             Close();
         }

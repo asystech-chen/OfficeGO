@@ -46,8 +46,7 @@ namespace OfficeInstaller.Core
         public string KmsHost = string.Empty;
         public int KmsPort = 1688;
         public string ActivationProductKey = string.Empty;
-        /// <summary>是否把密钥写回 INI（明文）。默认否，仅本次使用。</summary>
-        public bool SaveProductKey = false;
+        /// <summary>密钥只在内存中使用，不再写入 INI。</summary>
         public bool FailOnActivationError = false;
 
         public string ServerUrl = "https://security.asystech.cn";
@@ -122,7 +121,6 @@ namespace OfficeInstaller.Core
                 cfg.KmsHost = ini.Get("activate", "KmsHost", string.Empty).Trim();
                 cfg.KmsPort = ini.GetInt("activate", "KmsPort", 1688);
                 cfg.ActivationProductKey = ini.Get("activate", "ProductKey", string.Empty).Trim();
-                cfg.SaveProductKey = !string.IsNullOrEmpty(cfg.ActivationProductKey);
                 cfg.FailOnActivationError = ini.GetBool("activate", "FailOnActivationError", false);
 
                 cfg.ServerUrl = ini.Get("auth", "ServerUrl", cfg.ServerUrl).Trim();
@@ -413,6 +411,12 @@ namespace OfficeInstaller.Core
             if (!string.IsNullOrWhiteSpace(ActivationProductKey))
             {
                 ActivationProductKey = ActivationProductKey.Trim();
+                KeyLookupResult keyLookup = QuickSetup.MatchKey(ActivationProductKey);
+                if (keyLookup.AccountBound)
+                {
+                    Warn("该密钥为绑定型（兑换）密钥，需登录 Microsoft 账户激活，不会用于 OSPP 安装");
+                    ActivationProductKey = string.Empty;
+                }
                 if (!ActivationRules.IsLtsc(new[] { Product }))
                 {
                     Warn("产品密钥仅适用于批量版（LTSC/MAK），当前产品会跳过密钥激活");

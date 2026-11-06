@@ -15,7 +15,7 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AppConfig></AppConfig>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
     <Company>ASYS科技</Company>
     <Product>Office 安装器</Product>
     <Description>Office Click-to-Run 安装器</Description>
@@ -24,11 +24,18 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="core\OfficeKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.OfficeKeyIndex.tsv.gz" />
+    <EmbeddedResource Include="core\WindowsKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.WindowsKeyIndex.tsv.gz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\office-installer.ini" Link="office-installer.ini.example" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\docs\README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Numerics" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />

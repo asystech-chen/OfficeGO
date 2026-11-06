@@ -65,8 +65,8 @@ namespace OfficeInstaller
         private readonly TextBox _kmsHost;
         private readonly NumericUpDown _kmsPort;
         private readonly TextBox _productKey;
-        private readonly CheckBox _showKey;
-        private readonly CheckBox _saveKey;
+        private readonly Label _keyStatus;
+        private readonly LinkLabel _redeemLink;
         private readonly Button _saveButton;
         private readonly Panel _quickBar;
 
@@ -77,6 +77,7 @@ namespace OfficeInstaller
         };
 
         private bool _filtering;
+        private bool _formattingKey;
         private bool _settingVersion;
         private bool _updatingLanguages;
         private string _lastPrimaryLanguage;
@@ -389,45 +390,42 @@ namespace OfficeInstaller
                 _kmsHost.Enabled = _kmsEnabled.Checked;
                 _kmsPort.Enabled = _kmsEnabled.Checked;
                 _productKey.Enabled = _kmsEnabled.Checked;
-                _saveKey.Enabled = _kmsEnabled.Checked;
             };
             AddRow(table, ref row, "激活", kmsPanel);
 
             _productKey = NewText(source.ActivationProductKey);
-            _productKey.Width = 320;
-            _productKey.PasswordChar = '●';
+            _productKey.Width = 380;
+            _productKey.Font = new Font("Consolas", 10.5F, FontStyle.Regular);
+            _productKey.MaxLength = ProductKeyFormat.FormattedLength;
             _productKey.Enabled = source.KmsEnabled;
-
-            _showKey = new CheckBox();
-            _showKey.Text = "显示";
-            _showKey.AutoSize = true;
-            _showKey.CheckedChanged += delegate
-            {
-                _productKey.PasswordChar = _showKey.Checked ? '\0' : '●';
-            };
+            _productKey.TextChanged += delegate { ReformatProductKey(); };
 
             FlowLayoutPanel keyPanel = new FlowLayoutPanel();
             keyPanel.AutoSize = true;
             keyPanel.Controls.Add(_productKey);
-            keyPanel.Controls.Add(_showKey);
             AddRow(table, ref row, "产品密钥（可选）", keyPanel);
 
-            _saveKey = new CheckBox();
-            _saveKey.Text = "保存到 INI（明文）";
-            _saveKey.AutoSize = true;
-            _saveKey.Checked = source.SaveProductKey;
-            _saveKey.Enabled = source.KmsEnabled;
+            _keyStatus = new Label();
+            _keyStatus.AutoSize = true;
+            _keyStatus.MaximumSize = new Size(350, 0);
+            _keyStatus.ForeColor = Color.Gray;
+            _keyStatus.Text = "MAK/GVLK 或零售密钥；Microsoft 365 订阅请登录账户。密钥只用于本次安装，不写入 INI。";
 
-            FlowLayoutPanel keyOptions = new FlowLayoutPanel();
-            keyOptions.AutoSize = true;
-            keyOptions.Controls.Add(_saveKey);
-            Label keyHint = new Label();
-            keyHint.Text = "MAK/GVLK 或零售密钥；Microsoft 365 订阅请登录账户";
-            keyHint.AutoSize = true;
-            keyHint.ForeColor = Color.Gray;
-            keyHint.Margin = new Padding(12, 6, 0, 0);
-            keyOptions.Controls.Add(keyHint);
-            AddRow(table, ref row, "密钥选项", keyOptions);
+            _redeemLink = new LinkLabel();
+            _redeemLink.Text = "去 setup.office.com 兑换 →";
+            _redeemLink.AutoSize = true;
+            _redeemLink.Visible = false;
+            _redeemLink.Margin = new Padding(8, 0, 0, 0);
+            _redeemLink.LinkClicked += delegate { OpenSetupPage(); };
+
+            FlowLayoutPanel keyStatusPanel = new FlowLayoutPanel();
+            keyStatusPanel.AutoSize = true;
+            keyStatusPanel.WrapContents = false;
+            keyStatusPanel.Controls.Add(_keyStatus);
+            keyStatusPanel.Controls.Add(_redeemLink);
+            AddRow(table, ref row, "密钥状态", keyStatusPanel);
+            ReformatProductKey();
+            UpdateKeyStatus();
 
             Panel scroll = new Panel();
             scroll.Dock = DockStyle.Fill;
@@ -1562,8 +1560,108 @@ namespace OfficeInstaller
 
             _kmsEnabled.Checked = true;
             _productKey.Text = key;
-            _showKey.Checked = false;
-            _saveKey.Checked = false;
+        }
+
+        /// <summary>Uppercases, filters and inserts dashes while the user types.</summary>
+        private void ReformatProductKey()
+        {
+            if (_formattingKey)
+            {
+                return;
+            }
+            _formattingKey = true;
+            try
+            {
+                int caret = _productKey.SelectionStart;
+                int newCaret;
+                bool hadInvalid;
+                bool hadOverflow;
+                string formatted = ProductKeyFormat.Format(
+                    _productKey.Text, caret, out newCaret, out hadInvalid, out hadOverflow);
+                if (formatted != _productKey.Text)
+                {
+                    _productKey.Text = formatted;
+                    _productKey.SelectionStart = Math.Min(newCaret, formatted.Length);
+                }
+                UpdateKeyStatus();
+            }
+            finally
+            {
+                _formattingKey = false;
+            }
+        }
+
+        private void UpdateKeyStatus()
+        {
+            if (_keyStatus == null)
+            {
+                return;
+            }
+            if (_redeemLink != null)
+            {
+                _redeemLink.Visible = false;
+            }
+            if (string.IsNullOrWhiteSpace(_productKey.Text))
+            {
+                _keyStatus.ForeColor = Color.Gray;
+                _keyStatus.Text = "MAK/GVLK 或零售密钥；Microsoft 365 订阅请登录账户。密钥只用于本次安装，不写入 INI。";
+                return;
+            }
+
+            KeyLookupResult match = QuickSetup.MatchKey(_productKey.Text);
+            if (match.Status == KeyLookupStatus.Recognized)
+            {
+                _keyStatus.ForeColor = Color.ForestGreen;
+                _keyStatus.Text = match.AccountBound
+                    ? "识别为：" + match.ProductName + "（绑定型密钥）。仍可继续安装；请到 setup.office.com 兑换并绑定账户，安装后登录激活。"
+                    : "识别为：" + match.ProductName + "（" + match.KeyType + "）";
+                if (_redeemLink != null)
+                {
+                    _redeemLink.Visible = match.AccountBound;
+                }
+            }
+            else if (match.Status == KeyLookupStatus.WindowsKey)
+            {
+                _keyStatus.ForeColor = Color.DarkOrange;
+                _keyStatus.Text = match.Message;
+            }
+            else
+            {
+                _keyStatus.ForeColor = Color.Firebrick;
+                _keyStatus.Text = match.Message ?? "密钥格式不正确。";
+            }
+        }
+
+        /// <summary>Blocks the OK path when the key box is malformed.</summary>
+        private bool ValidateProductKey()
+        {
+            string text = _productKey == null ? string.Empty : _productKey.Text;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return true;
+            }
+            string canonical;
+            string digits;
+            string error = ProductKeyFormat.Validate(text, out canonical, out digits);
+            if (error == null)
+            {
+                KeyLookupResult match = QuickSetup.MatchKey(text);
+                if (match.Status == KeyLookupStatus.WindowsKey)
+                {
+                    error = match.Message;
+                }
+                else if (match.Status == KeyLookupStatus.InvalidFormat && match.Message != null)
+                {
+                    error = match.Message;
+                }
+            }
+            if (error == null)
+            {
+                return true;
+            }
+            MessageBox.Show(this, error, "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _productKey.Focus();
+            return false;
         }
 
         /// <summary>Checks exactly the given components and unchecks the rest.</summary>
@@ -1597,7 +1695,7 @@ namespace OfficeInstaller
 
         private void AcceptSaveOnly()
         {
-            if (!ValidateComponents())
+            if (!ValidateComponents() || !ValidateProductKey())
             {
                 return;
             }
@@ -1618,7 +1716,7 @@ namespace OfficeInstaller
 
         private void Accept(bool save)
         {
-            if (!ValidateComponents())
+            if (!ValidateComponents() || !ValidateProductKey())
             {
                 return;
             }
@@ -1709,10 +1807,26 @@ namespace OfficeInstaller
             config.KmsHost = _kmsHost.Text.Trim();
             config.KmsPort = (int)_kmsPort.Value;
             config.ActivationProductKey = _productKey.Text.Trim();
-            config.SaveProductKey = _kmsEnabled.Checked && _saveKey.Checked;
+            if (QuickSetup.MatchKey(config.ActivationProductKey).AccountBound)
+            {
+                config.ActivationProductKey = string.Empty;
+            }
 
             config.Normalize();
             return config;
+        }
+
+        private static void OpenSetupPage()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("https://setup.office.com") { UseShellExecute = true });
+            }
+            catch
+            {
+                MessageBox.Show("无法打开浏览器，请手动访问 https://setup.office.com",
+                    "Office 安装器", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
 
         private static void AddRow(TableLayoutPanel table, ref int row, string label, Control control)

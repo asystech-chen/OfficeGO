@@ -42,6 +42,7 @@ namespace OfficeInstaller.Tests
             Run("产品类型与 Visio/Project 适配", TestProductTypes);
             Run("快捷预设与密钥识别", TestQuickSetup);
             Run("单产品模式", TestSingleProducts);
+            Run("密钥解码与查表", TestKeyDecoding);
 
             Console.WriteLine();
             Console.WriteLine("通过 " + _passed + "，失败 " + _failed);
@@ -610,31 +611,45 @@ namespace OfficeInstaller.Tests
 
         private static void TestProductKey()
         {
-            True(ActivationRules.LooksLikeProductKey("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE"), "标准密钥格式");
-            True(!ActivationRules.LooksLikeProductKey("AAAAA-BBBBB"), "不完整密钥应拒绝");
+            True(ActivationRules.LooksLikeProductKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH"), "标准密钥格式");
+            True(ActivationRules.LooksLikeProductKey("fxytk njj8c gb6dw 3dyqt 6f7th"), "无短横线也可");
+            True(!ActivationRules.LooksLikeProductKey("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE"), "含非法字母应拒绝");
+            True(!ActivationRules.LooksLikeProductKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7T"), "位数不足应拒绝");
+            True(!ActivationRules.LooksLikeProductKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7THH"), "超过 25 位应拒绝");
+            True(!ActivationRules.LooksLikeProductKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TN"), "多个 N 应拒绝");
             True(!ActivationRules.LooksLikeProductKey(null), "空密钥应拒绝");
 
-            string masked = ActivationRules.MaskKey("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE");
-            True(masked.EndsWith("EEEEE"), "脱敏保留末组");
-            True(masked.IndexOf("AAAAA", StringComparison.Ordinal) < 0, "脱敏不得包含原文");
+            int caret;
+            bool hadInvalid;
+            bool hadOverflow;
+            string formatted = ProductKeyFormat.Format(
+                "fxytknjj8cgb6dw3dyqt6f7th", out caret, out hadInvalid, out hadOverflow);
+            Equal("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH", formatted);
+            True(!hadInvalid && !hadOverflow, "纯密钥不应报错");
 
-            string args = ActivationRules.MaskArguments("/inpkey:AAAAA-BBBBB-CCCCC-DDDDD-EEEEE /act");
-            True(args.IndexOf("AAAAA-BBBBB", StringComparison.Ordinal) < 0, "参数中的密钥应脱敏");
+            formatted = ProductKeyFormat.Format(
+                "FXYT-KNJ-J8CGB6DW3DYQT6F7TH", out caret, out hadInvalid, out hadOverflow);
+            Equal("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH", formatted);
+
+            string masked = ActivationRules.MaskKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH");
+            True(masked.EndsWith("6F7TH"), "脱敏保留末组");
+            True(masked.IndexOf("FXYTK", StringComparison.Ordinal) < 0, "脱敏不得包含原文");
+
+            string args = ActivationRules.MaskArguments("/inpkey:FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH /act");
+            True(args.IndexOf("FXYTK-NJJ8C", StringComparison.Ordinal) < 0, "参数中的密钥应脱敏");
             True(args.IndexOf("/act", StringComparison.Ordinal) >= 0, "其他参数应保留");
 
             InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
             cfg.Product = "ProPlus2024Volume";
-            cfg.ActivationProductKey = "AAAAA-BBBBB-CCCCC-DDDDD-EEEEE";
-            cfg.SaveProductKey = false;
+            cfg.ActivationProductKey = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
             cfg.Normalize();
-            True(IniWriter.Build(cfg).IndexOf("EEEEE", StringComparison.Ordinal) < 0, "未勾选保存时不应写入密钥");
-
-            cfg.SaveProductKey = true;
-            True(IniWriter.Build(cfg).IndexOf("AAAAA-BBBBB", StringComparison.Ordinal) >= 0, "勾选保存时应写入密钥");
+            string ini = IniWriter.Build(cfg);
+            True(ini.IndexOf("FXYTK", StringComparison.Ordinal) < 0, "密钥不得写入 INI");
+            True(ini.IndexOf("ProductKey=", StringComparison.Ordinal) >= 0, "INI 仍保留空的 ProductKey 行");
 
             cfg = InstallConfig.Load(null, new CommandLine());
             cfg.Product = "O365ProPlusRetail";
-            cfg.ActivationProductKey = "AAAAA-BBBBB-CCCCC-DDDDD-EEEEE";
+            cfg.ActivationProductKey = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
             cfg.Normalize();
             True(cfg.Warnings.Count > 0, "订阅版填密钥应提示不适用");
 
@@ -642,6 +657,69 @@ namespace OfficeInstaller.Tests
             cfg.Product = "ProPlusVolume";
             cfg.Normalize();
             True(ActivationRules.IsLtsc(new[] { cfg.Product }), "Office 2016 批量应识别");
+        }
+
+        private static void TestKeyDecoding()
+        {
+            DecodedProductKey decoded;
+            True(KeyDecoder.TryDecode("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH", out decoded), "2021 ProPlus 应可解码");
+            Equal(4709, decoded.Group);
+            Equal(0L, decoded.Serial);
+            True(decoded.ChecksumValid, "校验位应正确");
+
+            True(KeyDecoder.TryDecode("XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB", out decoded), "2024 ProPlus 应可解码");
+            Equal(5024, decoded.Group);
+
+            True(KeyDecoder.TryDecode("XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99", out decoded), "2016 ProPlus 应可解码");
+            Equal(3391, decoded.Group);
+
+            // A single mistyped character must fail the checksum.
+            True(KeyDecoder.TryDecode("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TJ", out decoded), "篡改密钥仍可解码");
+            True(!decoded.ChecksumValid, "篡改密钥应被校验位发现");
+
+            KeyLookupResult ltsc = QuickSetup.MatchKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH");
+            Equal(KeyLookupStatus.Recognized, ltsc.Status);
+            Equal("ProPlus2021Volume", ltsc.ProductId);
+            Equal("PerpetualVL2021", ltsc.Channel);
+            True(ltsc.IsVolume, "应为批量版");
+            Equal("Volume:GVLK", ltsc.KeyType);
+            Equal("X22-53672", ltsc.PartNumber);
+
+            KeyLookupResult office2024 = QuickSetup.MatchKey("XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB");
+            Equal(KeyLookupStatus.Recognized, office2024.Status);
+            Equal("ProPlus2024Volume", office2024.ProductId);
+
+            KeyLookupResult windows = QuickSetup.MatchKey("W269N-WFGWX-YVC9B-4J6C9-T83GX");
+            Equal(KeyLookupStatus.WindowsKey, windows.Status);
+            True(windows.Message.IndexOf("Windows", StringComparison.Ordinal) >= 0, "应提示是 Windows 密钥");
+
+            KeyLookupResult badCheck = QuickSetup.MatchKey("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TJ");
+            Equal(KeyLookupStatus.InvalidFormat, badCheck.Status);
+            True(badCheck.Message.IndexOf("校验位", StringComparison.Ordinal) >= 0, "应提示校验位错误");
+
+            // Office 2024 Home & Business binding keys are not in pkeyconfig.
+            KeyLookupResult binding = QuickSetup.MatchKey("9GNC3-92HJP-FG7D7-PR6WR-37DYT");
+            Equal(KeyLookupStatus.Recognized, binding.Status);
+            Equal("HomeBusiness2024Retail", binding.ProductId);
+            True(binding.AccountBound, "应为绑定型密钥");
+            True(binding.Message.IndexOf("绑定", StringComparison.Ordinal) >= 0, "应说明是绑定密钥");
+
+            // Office 365 Home PIN keys are redemption keys (ltPIN).
+            KeyLookupResult pin = QuickSetup.MatchKey("D4PDM-8FNB3-CV7M6-K97QT-GMTJW");
+            Equal(KeyLookupStatus.Recognized, pin.Status);
+            Equal("O365HomePremRetail", pin.ProductId);
+            True(pin.AccountBound, "PIN 型密钥应标记为绑定");
+
+            // Perpetual retail keys stay installable.
+            KeyLookupResult perpetual = QuickSetup.MatchKey("9GNC3-92HJP-FG7D7-PR6WR-37DYT");
+            True(perpetual.AccountBound, "Home & Business 绑定密钥");
+
+            InstallConfig bindingConfig = InstallConfig.Load(null, new CommandLine());
+            bindingConfig.Product = "HomeBusiness2024Retail";
+            bindingConfig.ActivationProductKey = "9GNC3-92HJP-FG7D7-PR6WR-37DYT";
+            bindingConfig.Normalize();
+            Equal(string.Empty, bindingConfig.ActivationProductKey);
+            True(bindingConfig.Warnings.Count > 0, "绑定密钥应产生提示");
         }
 
         private static void TestPlatformCatalog()
@@ -767,8 +845,8 @@ namespace OfficeInstaller.Tests
             KeyLookupResult lower = QuickSetup.MatchKey("fxytk-njj8c-gb6dw-3dyqt-6f7th");
             Equal(KeyLookupStatus.Recognized, lower.Status);
 
-            KeyLookupResult unknown = QuickSetup.MatchKey("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE");
-            Equal(KeyLookupStatus.Unknown, unknown.Status);
+            KeyLookupResult windows = QuickSetup.MatchKey("W269N-WFGWX-YVC9B-4J6C9-T83GX");
+            Equal(KeyLookupStatus.WindowsKey, windows.Status);
 
             KeyLookupResult invalid = QuickSetup.MatchKey("not-a-key");
             Equal(KeyLookupStatus.InvalidFormat, invalid.Status);
