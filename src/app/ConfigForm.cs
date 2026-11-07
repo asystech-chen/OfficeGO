@@ -1899,8 +1899,9 @@ namespace OfficeInstaller
 
         private C2RSource RunPackageDownload(InstallConfig config, string version)
         {
-            using (CancellationTokenSource cts = new CancellationTokenSource())
-            using (ProgressForm form = new ProgressForm(version, cts))
+            CancellationTokenSource cts = new CancellationTokenSource();
+            ProgressForm form = new ProgressForm(version, cts);
+            try
             {
                 C2RSource result = null;
                 Exception error = null;
@@ -1951,6 +1952,14 @@ namespace OfficeInstaller
                     ExceptionDispatchInfo.Capture(error).Throw();
                 }
                 return result;
+            }
+            finally
+            {
+                if (!form.Cancelled)
+                {
+                    cts.Dispose();
+                }
+                form.Dispose();
             }
         }
 

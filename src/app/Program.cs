@@ -369,8 +369,9 @@ namespace OfficeInstaller
                 return action(null, CancellationToken.None);
             }
 
-            using (CancellationTokenSource cts = new CancellationTokenSource())
-            using (ProgressForm form = new ProgressForm(version, cts))
+            CancellationTokenSource cts = new CancellationTokenSource();
+            ProgressForm form = new ProgressForm(version, cts);
+            try
             {
                 T result = default(T);
                 Exception error = null;
@@ -423,6 +424,16 @@ namespace OfficeInstaller
                     throw error;
                 }
                 return result;
+            }
+            finally
+            {
+                // A cancelled run leaves a background thread calling Cancel();
+                // disposing the source under it would throw ObjectDisposedException.
+                if (!form.Cancelled)
+                {
+                    cts.Dispose();
+                }
+                form.Dispose();
             }
         }
 

@@ -143,12 +143,25 @@ namespace OfficeInstaller
             Cancelled = true;
             _cancel.Enabled = false;
             _cancel.Text = "正在取消…";
-            if (_cts != null)
+
+            // CancellationTokenSource.Cancel() runs callbacks synchronously on
+            // the calling thread, and HttpWebRequest.Abort() can block on a lock
+            // held by a thread that is stuck in I/O — doing that on the UI
+            // thread freezes the window. Cancel on a dedicated background thread.
+            CancellationTokenSource cts = _cts;
+            if (cts != null)
             {
-                _cts.Cancel();
+                System.Threading.Thread cancelThread = new System.Threading.Thread(
+                    new System.Threading.ThreadStart(delegate
+                    {
+                        try { cts.Cancel(); } catch { }
+                    }));
+                cancelThread.IsBackground = true;
+                cancelThread.Start();
             }
-            // Do not keep the window (and the caller) waiting for the worker:
-            // the task unwinds on its own and reports are ignored once disposed.
+
+            // Close immediately; the caller no longer waits for the worker.
+            // Queue it so the close also works from the FormClosing (X) path.
             try
             {
                 if (IsHandleCreated && !IsDisposed)
