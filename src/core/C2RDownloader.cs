@@ -262,7 +262,7 @@ namespace OfficeInstaller.Core
             {
                 token.ThrowIfCancellationRequested();
                 bool fileKnown;
-                long size = GetRemoteSize(client, file, log, out fileKnown);
+                long size = GetRemoteSize(client, file, log, out fileKnown, token);
                 if (fileKnown && size > 0)
                 {
                     file.ExpectedSize = size;
@@ -310,14 +310,15 @@ namespace OfficeInstaller.Core
         /// GET and read Content-Range. Without this the downloader would drop
         /// to single-threaded mode and lose the progress percentage.
         /// </summary>
-        private static long GetRemoteSize(HttpClient client, C2RFile file, Logger log, out bool known)
+        private static long GetRemoteSize(HttpClient client, C2RFile file, Logger log, out bool known,
+            CancellationToken token)
         {
             known = false;
 
             try
             {
                 using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Head, file.Url))
-                using (HttpResponseMessage response = client.SendAsync(request).GetAwaiter().GetResult())
+                using (HttpResponseMessage response = client.SendAsync(request, token).GetAwaiter().GetResult())
                 {
                     if (response.IsSuccessStatusCode && response.Content.Headers.ContentLength.HasValue)
                     {
@@ -326,6 +327,10 @@ namespace OfficeInstaller.Core
                     }
                     log.Debug("HEAD 未返回大小 (" + (int)response.StatusCode + "): " + file.RelativePath);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -338,7 +343,7 @@ namespace OfficeInstaller.Core
                 {
                     request.Headers.Range = new RangeHeaderValue(0, 0);
                     using (HttpResponseMessage response = client.SendAsync(
-                        request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
+                        request, HttpCompletionOption.ResponseHeadersRead, token).GetAwaiter().GetResult())
                     {
                         if (response.StatusCode == HttpStatusCode.PartialContent &&
                             response.Content.Headers.ContentRange != null &&
@@ -357,6 +362,10 @@ namespace OfficeInstaller.Core
                         }
                     }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -436,6 +445,7 @@ namespace OfficeInstaller.Core
                         request.AddRange(existing);
                     }
 
+                    using (token.Register(delegate { try { request.Abort(); } catch { } }))
                     using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                     {
                         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existing > 0)
@@ -515,12 +525,19 @@ namespace OfficeInstaller.Core
                 }
                 catch (Exception ex)
                 {
+                    if (token.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException(token);
+                    }
                     log.Warn("下载失败 (" + attempt + "/" + MaxAttempts + ") " + file.RelativePath + ": " + ex.Message);
                     if (attempt == MaxAttempts)
                     {
                         throw new InstallerException("下载失败: " + file.RelativePath + " | " + ex.Message);
                     }
-                    System.Threading.Thread.Sleep(attempt * 2000);
+                    if (token.WaitHandle.WaitOne(attempt * 2000))
+                    {
+                        throw new OperationCanceledException(token);
+                    }
                 }
             }
         }
@@ -677,6 +694,7 @@ namespace OfficeInstaller.Core
                     // connection the proxy/CDN may have throttled.
                     request.KeepAlive = attempt == 1;
 
+                    using (token.Register(delegate { try { request.Abort(); } catch { } }))
                     using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                     {
                         if (response.StatusCode != HttpStatusCode.PartialContent)
@@ -746,13 +764,20 @@ namespace OfficeInstaller.Core
                 }
                 catch (Exception ex)
                 {
+                    if (token.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException(token);
+                    }
                     log.Warn("分段重试 " + attempt + ": " + file.RelativePath + "#" + index +
                               " | " + ex.Message);
                     if (attempt == MaxAttempts)
                     {
                         throw;
                     }
-                    System.Threading.Thread.Sleep(attempt * 1000);
+                    if (token.WaitHandle.WaitOne(attempt * 1000))
+                    {
+                        throw new OperationCanceledException(token);
+                    }
                 }
             }
         }
