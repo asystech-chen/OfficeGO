@@ -191,7 +191,7 @@ namespace OfficeInstaller
             catch
             {
                 MessageBox.Show("无法打开浏览器，请手动访问 https://setup.office.com",
-                    "Office 安装器", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "OfficeGO", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

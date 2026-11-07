@@ -6,7 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>7.3</LangVersion>
     <Prefer32Bit>false</Prefer32Bit>
-    <AssemblyName>OfficeInstaller</AssemblyName>
+    <AssemblyName>OfficeGO</AssemblyName>
     <RootNamespace>OfficeInstaller</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <DebugType>none</DebugType>
@@ -17,10 +17,10 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <Version>0.4.0</Version>
     <Company>ASYS科技</Company>
-    <Product>Office 安装器</Product>
+    <Product>OfficeGO</Product>
     <Description>Office Click-to-Run 安装器</Description>
     <Copyright>© 2026 ASYS科技</Copyright>
-    <AssemblyTitle>Office 安装器</AssemblyTitle>
+    <AssemblyTitle>OfficeGO</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>

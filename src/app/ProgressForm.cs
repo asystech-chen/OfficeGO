@@ -32,7 +32,7 @@ namespace OfficeInstaller
             _cts = cts;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "Office 安装器 - 下载";
+            Text = "OfficeGO - 下载";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;

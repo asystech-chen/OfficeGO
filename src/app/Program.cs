@@ -39,7 +39,7 @@ namespace OfficeInstaller
                     logPath = Path.Combine(Paths.LogDirectory, logPath);
                 }
                 log = Logger.Create(cli.LogEnabled, logPath, cli.MinLogLevel);
-                log.Info("OfficeInstaller v" + Application.ProductVersion +
+                log.Info("OfficeGO v" + Application.ProductVersion +
                          " 启动，参数: " + string.Join(" ", args));
 
                 if (!cli.DryRun && !IsAdministrator())
@@ -449,7 +449,7 @@ namespace OfficeInstaller
 
             if (!ConsoleHelper.HasConsole)
             {
-                MessageBox.Show(message, "Office 安装器",
+                MessageBox.Show(message, "OfficeGO",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -470,7 +470,7 @@ namespace OfficeInstaller
 
             if (!ConsoleHelper.HasConsole)
             {
-                MessageBox.Show(message, "Office 安装器",
+                MessageBox.Show(message, "OfficeGO",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -509,7 +509,7 @@ namespace OfficeInstaller
                 // User declined UAC.
                 if (!ConsoleHelper.HasConsole)
                 {
-                    MessageBox.Show("安装需要管理员权限。", "Office 安装器",
+                    MessageBox.Show("安装需要管理员权限。", "OfficeGO",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 return 7;

@@ -1,4 +1,4 @@
-# OfficeInstaller 使用说明
+# OfficeGO 使用说明
 
 Office Click-to-Run 安装器。离线优先、在线兜底、TOTP 可选（默认关闭）、KMS 可选。
 
@@ -13,7 +13,7 @@ Office Click-to-Run 安装器。离线优先、在线兜底、TOTP 可选（默�
 
 ```text
 <任意目录>\
-├── OfficeInstaller.exe     主程序（单文件）
+├── OfficeGO.exe     主程序（单文件）
 ├── office-installer.ini.example  示例配置（改名去掉 .example 即生效）
 ├── README.md               本说明
 └── Office\                 可选：离线包
@@ -27,8 +27,8 @@ Office Click-to-Run 安装器。离线优先、在线兜底、TOTP 可选（默�
 ## 2. 快速开始
 
 ```cmd
-OfficeInstaller.exe --dry-run     先看决策，不鉴权、不下载、不安装
-OfficeInstaller.exe               正式安装
+OfficeGO.exe --dry-run     先看决策，不鉴权、不下载、不安装
+OfficeGO.exe               正式安装
 ```
 
 ---
@@ -86,7 +86,7 @@ OfficeInstaller.exe               正式安装
 - 「保存并开始」：写回 INI 后继续
 - 「开始但不保存」：只对本次运行生效
 - 「仅保存」：只写 INI，不执行安装
-- 保存位置优先级：原 INI → exe 目录 → 当前目录 → `%ProgramData%\OfficeInstaller`
+- 保存位置优先级：原 INI → exe 目录 → 当前目录 → `%ProgramData%\OfficeGO`
 - 只读 ISO 场景会自动落到可写位置；如果全都不可写，则只能「开始但不保存」
 
 ---
@@ -98,7 +98,7 @@ OfficeInstaller.exe               正式安装
 1. `--ini` 指定的路径
 2. exe 所在目录
 3. 当前工作目录
-4. `%ProgramData%\OfficeInstaller\office-installer.ini`
+4. `%ProgramData%\OfficeGO\office-installer.ini`
 5. 都没有 → 内置默认
 
 ### 完整示例
@@ -213,7 +213,7 @@ productstoadd="ProPlus2024Volume.16_zh-CN_x-none|VisioPro2024Volume.16_zh-CN_x-n
 
 ```text
 <任意目录>\
-├── OfficeInstaller.exe
+├── OfficeGO.exe
 ├── office-installer.ini
 └── Office\
     └── Data\
@@ -290,7 +290,7 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 - 大文件（≥64 MB）默认用 8 个连接分段下载，CDN 支持 Range；小文件走单线程
 - 分段失败会自动清理分片并回退单线程，不会留下半成品
 - 只有在**下载**时显示进度窗口；开始安装后窗口关闭，全程隐藏
-- 下载目录优先级：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeInstaller\Source`
+- 下载目录优先级：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeGO\Source`
 - 下到当前目录时，目录结构就是标准离线包，可直接打包进 ISO
 - 在线流式安装只下载 `i640.cab` / `i64<LCID>.cab`（约 34 MB），其余由 C2R 自己从 CDN 拉取
 
@@ -315,7 +315,7 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 | `DownloadThenInstall` | 直接使用 | 下载完整包后安装 | 是 |
 | `DownloadOnly` | 直接使用（不再下载） | 下载完整包后退出 | 否 |
 
-下载目录：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeInstaller\Source`，支持断点续传；这个目录本身可以当离线包复用。
+下载目录：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeGO\Source`，支持断点续传；这个目录本身可以当离线包复用。
 
 ---
 
@@ -367,7 +367,7 @@ OSPP.VBS /dstatus          复核
 默认关闭。`--log` 打开：
 
 ```text
-%ProgramData%\OfficeInstaller\logs\install-yyyyMMdd-HHmmss.log
+%ProgramData%\OfficeGO\logs\install-yyyyMMdd-HHmmss.log
 ```
 
 `--log 相对路径` 也会落到上述目录，不会写 exe 目录或 ISO。

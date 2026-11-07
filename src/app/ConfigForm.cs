@@ -110,7 +110,7 @@ namespace OfficeInstaller
             _source = source.Clone();
             SavePath = ChooseSavePath(iniPath);
 
-            Text = "Office 安装器 v" + DisplayVersion() + " - 配置";
+            Text = "OfficeGO v" + DisplayVersion() + " - 配置";
             FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = true;
@@ -1600,7 +1600,7 @@ namespace OfficeInstaller
             string type = ProductCatalog.TypeOf(match.ProductId);
             if (type == null)
             {
-                MessageBox.Show(this, "无法确定该密钥对应的产品类型。", "Office 安装器",
+                MessageBox.Show(this, "无法确定该密钥对应的产品类型。", "OfficeGO",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -1608,7 +1608,7 @@ namespace OfficeInstaller
             {
                 MessageBox.Show(this,
                     "该密钥对应 " + match.ProductName + "，当前选择的 Windows 平台不支持该产品。",
-                    "Office 安装器", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "OfficeGO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -1775,7 +1775,7 @@ namespace OfficeInstaller
             {
                 return true;
             }
-            MessageBox.Show(this, "至少选择一个组件。", "Office 安装器",
+            MessageBox.Show(this, "至少选择一个组件。", "OfficeGO",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
@@ -2179,7 +2179,7 @@ namespace OfficeInstaller
             catch
             {
                 MessageBox.Show("无法打开浏览器，请手动访问 https://setup.office.com",
-                    "Office 安装器", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "OfficeGO", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

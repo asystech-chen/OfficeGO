@@ -12,4 +12,4 @@ echo "== 构建 Windows exe =="
 "$DOTNET" build src/OfficeInstaller.csproj -c Release
 
 echo
-ls -lh src/bin/Release/net48/OfficeInstaller.exe
+ls -lh src/bin/Release/net48/OfficeGO.exe

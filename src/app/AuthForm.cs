@@ -29,7 +29,7 @@ namespace OfficeInstaller
             _attemptsLeft = _maxAttempts;
             _log = log;
 
-            Text = "Office 安装器 - 验证";
+            Text = "OfficeGO - 验证";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;

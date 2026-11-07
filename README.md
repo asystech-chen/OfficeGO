@@ -1,4 +1,4 @@
-# OfficeInstaller
+# OfficeGO
 
 Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 
@@ -21,24 +21,24 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 ./build.sh
 ```
 
-产物：`src/bin/Release/net48/OfficeInstaller.exe`（约 339 KB）。
+产物：`src/bin/Release/net48/OfficeGO.exe`（约 339 KB）。
 
 运行环境：Windows 10 1903+ / Windows 11 自带 .NET Framework 4.8；**Windows 7 SP1 需要预先安装 .NET Framework 4.8**，并且系统要支持 TLS 1.2（否则无法从微软 CDN 下载）。
 
 ## 使用
 
 ```text
-OfficeInstaller.exe                 普通安装（离线优先，自动决策）
-OfficeInstaller.exe --dry-run       只解析配置并打印决策，不鉴权、不下载、不安装
-OfficeInstaller.exe --log           启用日志
-OfficeInstaller.exe --log D:\a.log  指定日志文件
-OfficeInstaller.exe --offline-only  只允许离线安装
-OfficeInstaller.exe --online-only   强制在线下载
-OfficeInstaller.exe --download      先下载到缓存，再从缓存安装
-OfficeInstaller.exe --download-only 仅下载，不安装
-OfficeInstaller.exe --config        打开配置窗口
-OfficeInstaller.exe --no-config-ui  不弹出配置窗口
-OfficeInstaller.exe --ini X:\a.ini  指定 INI
+OfficeGO.exe                 普通安装（离线优先，自动决策）
+OfficeGO.exe --dry-run       只解析配置并打印决策，不鉴权、不下载、不安装
+OfficeGO.exe --log           启用日志
+OfficeGO.exe --log D:\a.log  指定日志文件
+OfficeGO.exe --offline-only  只允许离线安装
+OfficeGO.exe --online-only   强制在线下载
+OfficeGO.exe --download      先下载到缓存，再从缓存安装
+OfficeGO.exe --download-only 仅下载，不安装
+OfficeGO.exe --config        打开配置窗口
+OfficeGO.exe --no-config-ui  不弹出配置窗口
+OfficeGO.exe --ini X:\a.ini  指定 INI
 ```
 
 退出码：`0` 成功 / `2` 配置错误 / `3` 鉴权失败 / `4` 版本解析失败 / `5` 下载失败 / `6` 安装失败 / `7` 未获得管理员权限。
@@ -75,10 +75,10 @@ OfficeInstaller.exe --ini X:\a.ini  指定 INI
 1. `--ini <路径>`
 2. exe 所在目录
 3. 当前工作目录
-4. `%ProgramData%\OfficeInstaller\office-installer.ini`
+4. `%ProgramData%\OfficeGO\office-installer.ini`
 5. 都没有 → 内置默认（Microsoft 365 企业版 / Current / x64 / zh-CN）
 
-日志固定走 `%ProgramData%\OfficeInstaller\logs`；下载目录默认当前目录（可写时），否则 `%ProgramData%\OfficeInstaller\Source`。只有用户主动保存配置时，才会按「原 INI → exe 目录 → 当前目录 → ProgramData」选第一个可写位置写入 INI。
+日志固定走 `%ProgramData%\OfficeGO\logs`；下载目录默认当前目录（可写时），否则 `%ProgramData%\OfficeGO\Source`。只有用户主动保存配置时，才会按「原 INI → exe 目录 → 当前目录 → ProgramData」选第一个可写位置写入 INI。
 
 ## 下载模式
 
@@ -151,15 +151,15 @@ Progress=True
 
 可写位置：
 
-- 下载目录：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeInstaller\Source`
-- 日志：`%ProgramData%\OfficeInstaller\logs\`（仅 `--log` 时创建）
-- 临时解压：`%TEMP%\OfficeInstaller\`
+- 下载目录：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeGO\Source`
+- 日志：`%ProgramData%\OfficeGO\logs\`（仅 `--log` 时创建）
+- 临时解压：`%TEMP%\OfficeGO\`
 
 离线包目录结构（放在 exe 同级或任意扫描路径即可）：
 
 ```text
 任意目录\
-├── OfficeInstaller.exe
+├── OfficeGO.exe
 ├── office-installer.ini.example
 └── Office\
     └── Data\
