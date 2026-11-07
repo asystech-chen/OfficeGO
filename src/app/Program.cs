@@ -200,6 +200,7 @@ namespace OfficeInstaller
                 }
                 catch (OperationCanceledException)
                 {
+                    ProgressForm.Trace("cancel caught: returning 0");
                     log.Info("用户取消下载");
                     return 0;
                 }
@@ -311,8 +312,11 @@ namespace OfficeInstaller
             }
             finally
             {
-                ProcessTracker.KillAll();
-                ConsoleHelper.Detach();
+                ProgressForm.Trace("Main finally: KillAll start");
+                try { ProcessTracker.KillAll(); } catch { }
+                ProgressForm.Trace("Main finally: KillAll done");
+                try { ConsoleHelper.Detach(); } catch { }
+                ProgressForm.Trace("Main finally: end");
             }
         }
 
