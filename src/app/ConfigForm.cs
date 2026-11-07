@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
@@ -68,6 +70,7 @@ namespace OfficeInstaller
         private readonly Label _keyStatus;
         private readonly LinkLabel _redeemLink;
         private readonly Button _saveButton;
+        private readonly Button _predownload;
         private readonly Panel _quickBar;
 
         private static readonly string[] AllComponents =
@@ -86,6 +89,12 @@ namespace OfficeInstaller
         private string _latestVersionChannel;
         private bool _versionEdited;
         private bool _versionFromIni;
+        private string _packageVersion;
+        private string _packagePlatform;
+        private string _packageArch;
+        private string _packageChannelFfn;
+        private string _packageLanguages;
+        private string _packageRoot;
         private bool _visioAvailable;
         private bool _projectAvailable;
 
@@ -105,7 +114,7 @@ namespace OfficeInstaller
             FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = true;
-            MinimizeBox = false;
+            MinimizeBox = true;
             ShowInTaskbar = true;
             MinimumSize = new Size(680, 400);
             ClientSize = new Size(760, 600);
@@ -269,11 +278,20 @@ namespace OfficeInstaller
                 _versionStatus.ForeColor = Color.DimGray;
             }
 
+            _predownload = new Button();
+            _predownload.Text = "预下载离线包";
+            _predownload.AutoSize = true;
+            _predownload.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _predownload.Padding = new Padding(8, 2, 8, 2);
+            _predownload.Margin = new Padding(10, 2, 0, 0);
+            _predownload.Click += delegate { PredownloadPackage(); };
+
             FlowLayoutPanel versionPanel = new FlowLayoutPanel();
             versionPanel.AutoSize = true;
             versionPanel.WrapContents = true;
             versionPanel.Controls.Add(_version);
             versionPanel.Controls.Add(_versionStatus);
+            versionPanel.Controls.Add(_predownload);
             AddRow(table, ref row, "固定版本", versionPanel);
 
             _components = new CheckedListBox();
@@ -808,12 +826,21 @@ namespace OfficeInstaller
                 RebuildChannelItems();
                 RebuildTypeItems();
                 RebuildProductItems(CurrentProductId());
-                ApplyRecommendedChannel();
+                // A downloaded package pins channel and version. Only moving to
+                // Windows 7 invalidates it (different frozen build and channel).
+                bool keepPackage = !string.IsNullOrEmpty(_packageVersion) &&
+                                   SelectedPlatform() != PlatformCatalog.PlatformWin7;
+                if (!keepPackage)
+                {
+                    ApplyRecommendedChannel();
+                }
                 RebuildComponents(_source.ExcludedApps);
                 UpdateAddonRows();
-                // Switching platform is an explicit intent change: even a version
-                // loaded from the INI is replaced with a build for that platform.
-                UpdateVersionDefault(true);
+                if (!keepPackage)
+                {
+                    UpdateVersionDefault(true);
+                }
+                UpdatePackageState();
             };
 
             _type.SelectedIndexChanged += delegate
@@ -823,12 +850,22 @@ namespace OfficeInstaller
                     return;
                 }
                 RebuildProductItems(string.Empty);
-                ApplyRecommendedChannel();
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    ApplyRecommendedChannel();
+                }
                 RebuildComponents(_source.ExcludedApps);
                 UpdateAddonRows();
-                // Changing the type also changes the channel, so a version
-                // pinned for the old channel no longer applies.
-                UpdateVersionDefault(true);
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    // Changing the type also changes the channel, so a version
+                    // pinned for the old channel no longer applies.
+                    UpdateVersionDefault(true);
+                }
+                else
+                {
+                    UpdatePackageState();
+                }
             };
 
             _product.SelectedIndexChanged += delegate
@@ -837,10 +874,20 @@ namespace OfficeInstaller
                 {
                     return;
                 }
-                ApplyRecommendedChannel();
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    ApplyRecommendedChannel();
+                }
                 RebuildComponents(_source.ExcludedApps);
                 UpdateAddonRows();
-                UpdateVersionDefault(true);
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    UpdateVersionDefault(true);
+                }
+                else
+                {
+                    UpdatePackageState();
+                }
             };
 
             _product.Validated += delegate
@@ -877,10 +924,38 @@ namespace OfficeInstaller
                 RebuildChannelItems();
                 RebuildTypeItems();
                 RebuildProductItems(string.Empty);
-                ApplyRecommendedChannel();
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    ApplyRecommendedChannel();
+                }
                 RebuildComponents(_source.ExcludedApps);
                 UpdateAddonRows();
-                UpdateVersionDefault(true);
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    UpdateVersionDefault(true);
+                }
+                else
+                {
+                    UpdatePackageState();
+                }
+            };
+
+            // The downloaded package is tied to arch, channel and languages.
+            // Any change makes the existing package incomplete for the new
+            // selection, so keep the status line honest.
+            _arch.SelectedIndexChanged += delegate { if (!_filtering) UpdatePackageState(); };
+            _channel.SelectedIndexChanged += delegate { if (!_filtering) UpdatePackageState(); };
+            _language.SelectedIndexChanged += delegate { if (!_filtering) UpdatePackageState(); };
+            _extraLanguages.ItemCheck += delegate
+            {
+                try
+                {
+                    BeginInvoke(new Action(UpdatePackageState));
+                }
+                catch (InvalidOperationException)
+                {
+                    // Form is closing.
+                }
             };
         }
 
@@ -1161,6 +1236,11 @@ namespace OfficeInstaller
                         {
                             return;
                         }
+                        if (!string.IsNullOrEmpty(_packageVersion))
+                        {
+                            UpdatePackageState();
+                            return;
+                        }
                         if (VersionPinning.IsBuild(latest))
                         {
                             _latestVersion = latest;
@@ -1211,6 +1291,13 @@ namespace OfficeInstaller
             if (VersionPinning.IsBuild(explicitVersion))
             {
                 config.Version = explicitVersion;
+                return;
+            }
+            if (!string.IsNullOrEmpty(_packageVersion) &&
+                string.Equals(SelectedPlatform(), _packagePlatform, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(CurrentChannelFfn(), _packageChannelFfn, StringComparison.OrdinalIgnoreCase))
+            {
+                config.Version = _packageVersion;
                 return;
             }
             if (SelectedPlatform() == PlatformCatalog.PlatformWin7)
@@ -1693,6 +1780,265 @@ namespace OfficeInstaller
             return false;
         }
 
+        private string CurrentArch()
+        {
+            return ChoiceValue(_arch, "x64");
+        }
+
+        private string CurrentLanguagesToken()
+        {
+            List<string> codes = new List<string>();
+            LanguageEntry primary = _language.SelectedItem as LanguageEntry;
+            if (primary != null)
+            {
+                codes.Add(primary.Code);
+            }
+            foreach (object item in _extraLanguages.CheckedItems)
+            {
+                LanguageEntry extra = item as LanguageEntry;
+                if (extra != null && !ContainsIgnoreCase(codes, extra.Code))
+                {
+                    codes.Add(extra.Code);
+                }
+            }
+            codes.Sort(StringComparer.OrdinalIgnoreCase);
+            return string.Join(",", codes.ToArray());
+        }
+
+        private static bool ContainsIgnoreCase(List<string> list, string value)
+        {
+            foreach (string item in list)
+            {
+                if (string.Equals(item, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Downloads the full Click-to-Run package for the current selection
+        /// so the current directory can be copied to another machine.
+        /// </summary>
+        private void PredownloadPackage()
+        {
+            InstallConfig config = BuildConfig();
+            RunPinVersion(config);
+            if (!VersionPinning.IsBuild(config.Version))
+            {
+                MessageBox.Show(this, "无法确定版本号，请先在版本框手动填写版本。", "预下载离线包",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string root = config.ResolveDownloadRoot();
+            string languages = string.Join("、", config.Languages.ToArray());
+            DialogResult answer = MessageBox.Show(this,
+                "将下载完整离线包：\r\n\r\n版本：" + config.Version +
+                "\r\n语言：" + languages +
+                "\r\n下载到：" + root +
+                "\r\n\r\n现在开始下载吗？",
+                "预下载离线包", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                C2RSource source = RunPackageDownload(config, config.Version);
+                List<string> missing = new List<string>();
+                if (!SourceScanner.IsComplete(source, missing))
+                {
+                    MessageBox.Show(this,
+                        "下载完成但离线包不完整：\r\n" + string.Join("\r\n", missing.ToArray()),
+                        "预下载离线包", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                _packageVersion = config.Version;
+                _packagePlatform = config.Platform;
+                _packageArch = config.Arch;
+                _packageChannelFfn = config.ChannelFfn;
+                _packageLanguages = CurrentLanguagesToken();
+                _packageRoot = root;
+
+                _settingVersion = true;
+                try
+                {
+                    _version.Text = config.Version;
+                    _versionFromIni = true;
+                }
+                finally
+                {
+                    _settingVersion = false;
+                }
+                UpdatePackageState();
+
+                DialogResult open = MessageBox.Show(this,
+                    "离线包已下载完成。\r\n\r\n目录：" + root +
+                    "\r\n\r\n整个文件夹可直接拷贝到其他电脑离线安装。是否打开文件夹？",
+                    "预下载完成", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (open == DialogResult.Yes)
+                {
+                    OpenFolder(root);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                _versionStatus.Text = "下载已取消";
+                _versionStatus.ForeColor = Color.Gray;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "下载失败：" + ex.Message, "预下载离线包",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private C2RSource RunPackageDownload(InstallConfig config, string version)
+        {
+            using (CancellationTokenSource cts = new CancellationTokenSource())
+            using (ProgressForm form = new ProgressForm(version, cts))
+            {
+                C2RSource result = null;
+                Exception error = null;
+                Task task = null;
+
+                form.Shown += delegate
+                {
+                    task = Task.Run(delegate
+                    {
+                        try
+                        {
+                            result = C2RDownloader.Ensure(
+                                config, version, Logger.Disabled(), form.Report, cts.Token);
+                        }
+                        catch (Exception ex)
+                        {
+                            error = ex;
+                        }
+                        finally
+                        {
+                            form.MarkCompleted();
+                            try
+                            {
+                                if (form.IsHandleCreated && !form.IsDisposed)
+                                {
+                                    form.BeginInvoke(new Action(form.Close));
+                                }
+                            }
+                            catch
+                            {
+                                // Form already gone.
+                            }
+                        }
+                    });
+                };
+
+                form.ShowDialog(this);
+                if (task != null)
+                {
+                    try { task.Wait(); } catch { }
+                }
+                if (form.Cancelled)
+                {
+                    throw new OperationCanceledException();
+                }
+                if (error != null)
+                {
+                    ExceptionDispatchInfo.Capture(error).Throw();
+                }
+                return result;
+            }
+        }
+
+        private bool PackageSelectionMatches()
+        {
+            return string.Equals(SelectedPlatform(), _packagePlatform, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(CurrentArch(), _packageArch, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(CurrentChannelFfn(), _packageChannelFfn, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(CurrentLanguagesToken(), _packageLanguages, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void UpdatePackageState()
+        {
+            if (IsDisposed || string.IsNullOrEmpty(_packageVersion))
+            {
+                return;
+            }
+
+            if (!PackageSelectionMatches())
+            {
+                _versionStatus.Text = "已下载 " + _packageVersion + "（选择已变更，需重新预下载）";
+                _versionStatus.ForeColor = Color.DarkOrange;
+            }
+            else
+            {
+                _versionStatus.Text = "已下载 " + _packageVersion;
+                _versionStatus.ForeColor = Color.ForestGreen;
+            }
+        }
+
+        private static void OpenFolder(string path)
+        {
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo("explorer.exe", "\"" + path + "\"");
+                info.UseShellExecute = true;
+                Process.Start(info);
+            }
+            catch
+            {
+                // Opening Explorer is best-effort.
+            }
+        }
+
+        /// <summary>
+        /// Warns when the saved configuration no longer matches the package in
+        /// the current directory, or would only download without installing.
+        /// </summary>
+        private bool ConfirmPackageUsage(InstallConfig config)
+        {
+            if (string.IsNullOrEmpty(_packageVersion) || string.IsNullOrEmpty(_packageRoot))
+            {
+                return true;
+            }
+
+            bool matches = string.Equals(config.Version, _packageVersion, StringComparison.OrdinalIgnoreCase)
+                && PackageSelectionMatches();
+
+            if (!matches)
+            {
+                DialogResult answer = MessageBox.Show(this,
+                    "当前选择与已下载的离线包不一致。\r\n\r\n已下载：" + _packageVersion + "，" +
+                    _packageArch + "，" + _packageLanguages + "\r\n" +
+                    "当前选择：" + config.Version + "，" + config.Arch + "，" +
+                    CurrentLanguagesToken() + "\r\n\r\n继续保存后，本次下载的离线包将无法使用。是否继续？",
+                    "离线包不一致", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (answer != DialogResult.Yes)
+                {
+                    return false;
+                }
+            }
+
+            if (string.Equals(config.DownloadMode, "DownloadOnly", StringComparison.OrdinalIgnoreCase))
+            {
+                DialogResult answer = MessageBox.Show(this,
+                    "当前下载模式是「仅下载，不安装」。\r\n\r\n" +
+                    "拷到其他电脑后只会下载、不会安装。是否改为「自动（离线优先）」？",
+                    "下载模式", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer == DialogResult.Yes)
+                {
+                    SelectChoice(_downloadMode, "Auto", "Auto");
+                    config.DownloadMode = "Auto";
+                }
+            }
+
+            return true;
+        }
+
         private void AcceptSaveOnly()
         {
             if (!ValidateComponents() || !ValidateProductKey())
@@ -1702,6 +2048,10 @@ namespace OfficeInstaller
 
             InstallConfig config = BuildConfig();
             RunPinVersion(config);
+            if (!ConfirmPackageUsage(config))
+            {
+                return;
+            }
             if (config.Warnings.Count > 0 && !ConfirmWarnings(config, true))
             {
                 return;
@@ -1723,6 +2073,10 @@ namespace OfficeInstaller
 
             InstallConfig config = BuildConfig();
             RunPinVersion(config);
+            if (!ConfirmPackageUsage(config))
+            {
+                return;
+            }
             if (config.Warnings.Count > 0 && !ConfirmWarnings(config, false))
             {
                 return;

@@ -205,6 +205,10 @@ productstoadd="ProPlus2024Volume.16_zh-CN_x-none|VisioPro2024Volume.16_zh-CN_x-n
 
 ## 5. 离线包
 
+### 预下载
+
+配置窗口的「固定版本」一行右侧有「预下载离线包」按钮：确认版本和语言后点击，会把完整包下载到下载目录（默认当前目录；显示进度、可取消）。完成后版本号固定为该构建号，整个文件夹可直接拷到其他电脑离线安装。之后更换产品不会改动通道和版本；只有切换系统到 Windows 7 才需要重新预下载。
+
 ### 目录结构
 
 ```text
@@ -257,10 +261,11 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 4. 扫描离线包
 5. 决定版本（见下表）
 6. 决定来源：
-   - Auto + 有完整离线包 -> 离线安装
-   - Auto + 无离线包 -> 只下载 C2R 引导，启动 OfficeClickToRun 由 CDN 完成安装
-   - DownloadThenInstall -> 下载完整包（显示进度）后安装
-   - DownloadOnly -> 下载完整包（显示进度）后退出
+   - 有匹配的完整离线包 -> 离线安装（不受 DownloadMode 影响；只有 `Prefer=Online` 会忽略它）
+   - 无离线包 + Auto -> 只下载 C2R 引导，启动 OfficeClickToRun 由 CDN 完成安装
+   - 无离线包 + DownloadThenInstall -> 下载完整包（显示进度）后安装
+   - 无离线包 + DownloadOnly -> 下载完整包（显示进度）后退出
+   - 需要重新下载时，删掉包里的 `Office` 目录即可
 7. 解压 i*.cab 到 %CommonProgramFiles%\Microsoft Shared\ClickToRun
 8. 隐藏运行 OfficeClickToRun.exe：
    - 离线/完整包：mediatype.16=<Local/DVD/UNC> baseurl.16="<源目录>"
@@ -296,21 +301,21 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 | 条件 | 版本来源 |
 |---|---|
 | INI 写了 `Version` | 该版本 |
-| 未写 + `Auto` + 有离线包 | 离线包最高版本 |
-| 未写 + `Auto` + 无离线包 | 在线最新 |
-| `DownloadThenInstall` / `DownloadOnly` | 在线最新，或 INI 固定版本 |
+| 未写 + 有离线包 | 离线包最高版本 |
+| 未写 + 无离线包 + `Auto` | 在线最新 |
+| 未写 + 无离线包 + `DownloadThenInstall` / `DownloadOnly` | 在线最新 |
 | `Prefer=Offline` | 只用离线包，缺包退出（码 5） |
 | `Prefer=Online` | 忽略离线包，在线最新 |
 
 ### 下载模式
 
-| 模式 | 离线包存在时 | 是否安装 |
-|---|---|---|
-| `Auto` | 直接使用 | 是 |
-| `DownloadThenInstall` | 忽略，强制下载 | 是 |
-| `DownloadOnly` | 忽略，强制下载 | 否 |
+| 模式 | 离线包存在时 | 无离线包时 | 是否安装 |
+|---|---|---|---|
+| `Auto` | 直接使用 | 流式安装 | 是 |
+| `DownloadThenInstall` | 直接使用 | 下载完整包后安装 | 是 |
+| `DownloadOnly` | 直接使用（不再下载） | 下载完整包后退出 | 否 |
 
-下载到 `%ProgramData%\OfficeInstaller\Source\`，支持断点续传；这个目录本身可以当离线包复用。
+下载目录：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeInstaller\Source`，支持断点续传；这个目录本身可以当离线包复用。
 
 ---
 

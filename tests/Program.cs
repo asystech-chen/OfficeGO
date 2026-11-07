@@ -19,6 +19,7 @@ namespace OfficeInstaller.Tests
             Run("下载文件清单", TestFileList);
             Run("安装参数拼装", TestArguments);
             Run("离线包扫描", TestScanner);
+            Run("离线包完整性", TestSourceComplete);
             Run("版本比较", TestVersionCompare);
             Run("路径解析：相对日志", TestPaths);
             Run("下载模式与优先级", TestDownloadMode);
@@ -492,6 +493,37 @@ namespace OfficeInstaller.Tests
             File.Delete(Path.Combine(versionDir, "stream.x64.zh-cn.dat"));
             sources = SourceScanner.Scan(cfg, Logger.Disabled());
             Equal(0, sources.Count);
+        }
+
+        private static void TestSourceComplete()
+        {
+            string root = NewTempDir();
+            string data = Path.Combine(root, "Office", "Data");
+            string versionDir = Path.Combine(data, "16.0.9.9");
+            Directory.CreateDirectory(versionDir);
+
+            C2RSource source = new C2RSource();
+            source.RootPath = root;
+            source.DataPath = data;
+            source.Version = "16.0.9.9";
+            source.Arch = "x64";
+            source.Languages = new List<string> { "zh-CN" };
+
+            List<string> missing = new List<string>();
+            True(!SourceScanner.IsComplete(source, missing), "缺文件时不应完整");
+            True(missing.Count > 0, "应列出缺失项");
+
+            Touch(Path.Combine(data, "v64_16.0.9.9.cab"));
+            Touch(Path.Combine(versionDir, "i640.cab"));
+            Touch(Path.Combine(versionDir, "s640.cab"));
+            Touch(Path.Combine(versionDir, "i642052.cab"));
+            Touch(Path.Combine(versionDir, "s642052.cab"));
+            Touch(Path.Combine(versionDir, "stream.x64.x-none.dat"));
+            Touch(Path.Combine(versionDir, "stream.x64.zh-cn.dat"));
+
+            missing.Clear();
+            True(SourceScanner.IsComplete(source, missing), "文件齐备时应完整");
+            Equal(0, missing.Count);
         }
 
         private static void TestVersionCompare()

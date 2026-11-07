@@ -155,12 +155,11 @@ namespace OfficeInstaller
                     return 5;
                 }
 
-                bool forceDownload = !string.Equals(
-                    cfg.DownloadMode, "Auto", StringComparison.OrdinalIgnoreCase);
-
+                // A complete local package wins regardless of DownloadMode.
+                // Only Prefer=Online asks for a fresh network copy. Users who
+                // want to refresh simply delete the Office folder.
                 C2RSource chosen = null;
-                if (!forceDownload &&
-                    !string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase))
                 {
                     chosen = SourceScanner.FindBest(sources, version, cfg.InstallArch, cfg.Languages);
                 }
@@ -171,8 +170,8 @@ namespace OfficeInstaller
                 }
                 else
                 {
-                    if (!forceDownload &&
-                        (cfg.OfflineOnly || string.Equals(cfg.Prefer, "Offline", StringComparison.OrdinalIgnoreCase)))
+                    if (cfg.OfflineOnly ||
+                        string.Equals(cfg.Prefer, "Offline", StringComparison.OrdinalIgnoreCase))
                     {
                         log.Error("未找到匹配版本的完整离线包，且已禁用在线下载");
                         return 5;
@@ -213,7 +212,9 @@ namespace OfficeInstaller
 
                 if (string.Equals(cfg.DownloadMode, "DownloadOnly", StringComparison.OrdinalIgnoreCase))
                 {
-                    log.Info("仅下载模式：已跳过安装");
+                    log.Info(chosen != null
+                        ? "离线包已完整，无需下载"
+                        : "仅下载模式：已跳过安装");
                     return 0;
                 }
 
@@ -323,8 +324,7 @@ namespace OfficeInstaller
                 return cfg.Version;
             }
 
-            if (!string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(cfg.DownloadMode, "Auto", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase))
             {
                 string offline = SourceScanner.HighestVersion(sources, cfg.InstallArch, cfg.Languages);
                 if (!string.IsNullOrEmpty(offline))
@@ -392,6 +392,7 @@ namespace OfficeInstaller
                         }
                         finally
                         {
+                            form.MarkCompleted();
                             try
                             {
                                 if (form.IsHandleCreated && !form.IsDisposed)
@@ -583,15 +584,12 @@ namespace OfficeInstaller
                 }
 
                 C2RSource best = SourceScanner.FindBest(sources, version, cfg.InstallArch, cfg.Languages);
-                bool forceDownload = !string.Equals(
-                    cfg.DownloadMode, "Auto", StringComparison.OrdinalIgnoreCase);
-                if (!forceDownload && best != null &&
+                if (best != null &&
                     !string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("安装方式 : 离线 (" + best.RootPath + ")");
                 }
-                else if (!forceDownload &&
-                         (cfg.OfflineOnly || string.Equals(cfg.Prefer, "Offline", StringComparison.OrdinalIgnoreCase)))
+                else if (cfg.OfflineOnly || string.Equals(cfg.Prefer, "Offline", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("安装方式 : 不可用（缺少匹配离线包，且已禁用在线下载）");
                 }

@@ -6,7 +6,7 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 - 直接调用 Office 自带的 `OfficeClickToRun.exe` 完成安装
 - 下载时显示进度条和速度；大文件 8 线程分段下载，安装时隐藏
 - 在线安装只下载 C2R 引导，其余由 OfficeClickToRun 从 CDN 完成
-- 可在当前目录生成离线包（目录可写时优先下到当前目录）
+- 可在当前目录生成离线包（目录可写时优先下到当前目录）；配置窗口提供「预下载离线包」按钮，下载完整个文件夹可直接拷走
 - TOTP 默认关闭，可在 INI 重新开启
 - INI 缺失或有问题时自动弹出配置窗口，可保存、仅保存或仅本次生效
 - 配置窗口按「Windows 平台 → 架构 → 产品类别 → 产品类型/年份 → 具体产品」筛选，平台与架构默认跟随本机
@@ -21,7 +21,7 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 ./build.sh
 ```
 
-产物：`src/bin/Release/net48/OfficeInstaller.exe`（约 291 KB）。
+产物：`src/bin/Release/net48/OfficeInstaller.exe`（约 339 KB）。
 
 运行环境：Windows 10 1903+ / Windows 11 自带 .NET Framework 4.8；**Windows 7 SP1 需要预先安装 .NET Framework 4.8**，并且系统要支持 TLS 1.2（否则无法从微软 CDN 下载）。
 
@@ -78,7 +78,7 @@ OfficeInstaller.exe --ini X:\a.ini  指定 INI
 4. `%ProgramData%\OfficeInstaller\office-installer.ini`
 5. 都没有 → 内置默认（Microsoft 365 企业版 / Current / x64 / zh-CN）
 
-日志和下载缓存不会写到 exe 目录或当前目录（固定走 `%ProgramData%` / `%TEMP%`）；只有用户主动保存配置时，才会按「原 INI → exe 目录 → 当前目录 → ProgramData」选第一个可写位置写入 INI。
+日志固定走 `%ProgramData%\OfficeInstaller\logs`；下载目录默认当前目录（可写时），否则 `%ProgramData%\OfficeInstaller\Source`。只有用户主动保存配置时，才会按「原 INI → exe 目录 → 当前目录 → ProgramData」选第一个可写位置写入 INI。
 
 ## 下载模式
 
@@ -86,9 +86,9 @@ OfficeInstaller.exe --ini X:\a.ini  指定 INI
 
 | 命令行 | INI | 行为 |
 |---|---|---|
-| `--download` | `DownloadMode=DownloadThenInstall` | 忽略离线包，先下载到缓存再从缓存安装 |
-| `--download-only` | `DownloadMode=DownloadOnly` | 只下载到缓存，不安装 |
-| （默认） | `DownloadMode=Auto` | 离线优先，缺包时下载 |
+| `--download` | `DownloadMode=DownloadThenInstall` | 有完整离线包时直接安装；否则先下载到缓存再安装 |
+| `--download-only` | `DownloadMode=DownloadOnly` | 有完整离线包时直接退出；否则只下载，不安装 |
+| （默认） | `DownloadMode=Auto` | 离线优先，缺包时在线流式安装 |
 
 也兼容 `DownloadThenInstall=True` / `DownloadOnly=True` 两个布尔开关。
 

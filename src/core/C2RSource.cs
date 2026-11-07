@@ -264,6 +264,43 @@ namespace OfficeInstaller.Core
             return IsNonEmptyFile(Path.Combine(dataPath, "v" + bit + "_" + version + ".cab"));
         }
 
+        /// <summary>
+        /// Checks that a source is complete: the versioned cab and every
+        /// language payload exist and are non-empty.
+        /// </summary>
+        public static bool IsComplete(C2RSource source, List<string> missing)
+        {
+            if (missing == null)
+            {
+                missing = new List<string>();
+            }
+            if (source == null)
+            {
+                missing.Add("离线包");
+                return false;
+            }
+
+            string bit = C2RConstants.Bitness(source.Arch);
+            bool complete = true;
+
+            if (!HasVersionCab(source.DataPath, source.Version, bit))
+            {
+                missing.Add("v" + bit + "_" + source.Version + ".cab");
+                complete = false;
+            }
+
+            foreach (string language in source.Languages)
+            {
+                if (!HasLanguage(source.DataPath, source.Version, source.Arch, bit, language))
+                {
+                    missing.Add("语言 " + language);
+                    complete = false;
+                }
+            }
+
+            return complete;
+        }
+
         public static bool HasLanguage(string dataPath, string version, string arch, string bit, string language)
         {
             int lcid;

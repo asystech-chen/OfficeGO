@@ -20,6 +20,12 @@ namespace OfficeInstaller
         private readonly Button _cancel;
 
         public bool Cancelled { get; private set; }
+        public bool Completed { get; private set; }
+
+        public void MarkCompleted()
+        {
+            Completed = true;
+        }
 
         public ProgressForm(string version, CancellationTokenSource cts = null)
         {
@@ -30,8 +36,8 @@ namespace OfficeInstaller
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
-            MinimizeBox = false;
-            ControlBox = false;
+            MinimizeBox = true;
+            ControlBox = true;
             ShowInTaskbar = true;
             ClientSize = new Size(560, 205);
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
@@ -85,17 +91,19 @@ namespace OfficeInstaller
             _cancel.Text = "取消下载";
             _cancel.Location = new Point(430, 158);
             _cancel.Size = new Size(112, 30);
-            _cancel.Click += delegate
+            _cancel.Click += delegate { RequestCancel(); };
+            Controls.Add(_cancel);
+
+            // The close button acts as cancel: leaving the dialog while the
+            // download keeps running would block the caller on task.Wait().
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
-                Cancelled = true;
-                _cancel.Enabled = false;
-                _cancel.Text = "正在取消…";
-                if (_cts != null)
+                if (e.CloseReason == CloseReason.UserClosing)
                 {
-                    _cts.Cancel();
+                    e.Cancel = true;
+                    RequestCancel();
                 }
             };
-            Controls.Add(_cancel);
 
             LinkLabel author = new LinkLabel();
             author.Text = "© 2026 ASYS科技  |  B站主页";
@@ -123,6 +131,21 @@ namespace OfficeInstaller
             catch
             {
                 // Keep default icon.
+            }
+        }
+
+        private void RequestCancel()
+        {
+            if (Cancelled || Completed)
+            {
+                return;
+            }
+            Cancelled = true;
+            _cancel.Enabled = false;
+            _cancel.Text = "正在取消…";
+            if (_cts != null)
+            {
+                _cts.Cancel();
             }
         }
 
