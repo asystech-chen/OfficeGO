@@ -14,13 +14,13 @@ Office Click-to-Run 安装器。离线优先、在线兜底、TOTP 可选（默�
 ```text
 <任意目录>\
 ├── OfficeGO.exe     主程序（单文件）
-├── office-installer.ini.example  示例配置（改名去掉 .example 即生效）
+├── officego.ini.example  示例配置（改名去掉 .example 即生效）
 ├── README.md               本说明
 └── Office\                 可选：离线包
     └── Data\
 ```
 
-首次运行没有 `office-installer.ini` 时会弹出配置窗口；示例文件 `office-installer.ini.example` 仅作参考，改名去掉 `.example` 后才会被读取。
+首次运行没有 `officego.ini` 时会弹出配置窗口；示例文件 `officego.ini.example` 仅作参考，改名去掉 `.example` 后才会被读取。
 
 ---
 
@@ -98,7 +98,7 @@ OfficeGO.exe               正式安装
 1. `--ini` 指定的路径
 2. exe 所在目录
 3. 当前工作目录
-4. `%ProgramData%\OfficeGO\office-installer.ini`
+4. `%ProgramData%\OfficeGO\officego.ini`
 5. 都没有 → 内置默认
 
 ### 完整示例
@@ -214,7 +214,7 @@ productstoadd="ProPlus2024Volume.16_zh-CN_x-none|VisioPro2024Volume.16_zh-CN_x-n
 ```text
 <任意目录>\
 ├── OfficeGO.exe
-├── office-installer.ini
+├── officego.ini
 └── Office\
     └── Data\
         ├── v64_16.0.20527.20112.cab
@@ -616,7 +616,7 @@ OSPP.VBS /dstatus          复核
 
 **INI 不生效**
 
-- 确认文件名是 `office-installer.ini`
+- 确认文件名是 `officego.ini`
 - 用 `--dry-run` 看第一行打印的 INI 路径
 - 命令行开关会覆盖 INI
 

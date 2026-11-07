@@ -75,7 +75,7 @@ OfficeGO.exe --ini X:\a.ini  指定 INI
 1. `--ini <路径>`
 2. exe 所在目录
 3. 当前工作目录
-4. `%ProgramData%\OfficeGO\office-installer.ini`
+4. `%ProgramData%\OfficeGO\officego.ini`
 5. 都没有 → 内置默认（Microsoft 365 企业版 / Current / x64 / zh-CN）
 
 日志固定走 `%ProgramData%\OfficeGO\logs`；下载目录默认当前目录（可写时），否则 `%ProgramData%\OfficeGO\Source`。只有用户主动保存配置时，才会按「原 INI → exe 目录 → 当前目录 → ProgramData」选第一个可写位置写入 INI。
@@ -160,7 +160,7 @@ Progress=True
 ```text
 任意目录\
 ├── OfficeGO.exe
-├── office-installer.ini.example
+├── officego.ini.example
 └── Office\
     └── Data\
         ├── v64_16.0.20527.20112.cab

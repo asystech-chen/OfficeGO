@@ -12,7 +12,7 @@ namespace OfficeInstaller.Core
         {
             StringBuilder sb = new StringBuilder();
 
-            sb.AppendLine("; OfficeInstaller 配置（由配置窗口生成）");
+            sb.AppendLine("; OfficeGO 配置（由配置窗口生成）");
             sb.AppendLine();
             sb.AppendLine("[office]");
             sb.AppendLine("Product=" + cfg.Product);

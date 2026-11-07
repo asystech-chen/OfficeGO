@@ -223,7 +223,7 @@ namespace OfficeInstaller.Core
             using (HttpClient headClient = new HttpClient())
             {
                 headClient.Timeout = TimeSpan.FromSeconds(60);
-                headClient.DefaultRequestHeaders.UserAgent.ParseAdd("OfficeInstaller/0.2");
+                headClient.DefaultRequestHeaders.UserAgent.ParseAdd("OfficeGO/0.4");
                 total = Preflight(headClient, files, root, log, out known, token);
             }
 
@@ -427,7 +427,7 @@ namespace OfficeInstaller.Core
                     // and curl demonstrably downloads the same CDN file flat out.
                     HttpWebRequest request = (HttpWebRequest)WebRequest.Create(file.Url);
                     request.Method = "GET";
-                    request.UserAgent = "OfficeInstaller/0.2";
+                    request.UserAgent = "OfficeGO/0.4";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 120000;
                     request.KeepAlive = attempt == 1;
@@ -669,7 +669,7 @@ namespace OfficeInstaller.Core
                     HttpWebRequest request = (HttpWebRequest)WebRequest.Create(file.Url);
                     request.Method = "GET";
                     request.AddRange(from, end);
-                    request.UserAgent = "OfficeInstaller/0.2";
+                    request.UserAgent = "OfficeGO/0.4";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 60000;
                     request.ServicePoint.ConnectionLimit = 32;

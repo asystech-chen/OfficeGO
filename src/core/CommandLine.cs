@@ -126,12 +126,12 @@ namespace OfficeInstaller.Core
             get
             {
                 return
-                    "OfficeInstaller v" + typeof(CommandLine).Assembly.GetName().Version + " - Office Click-to-Run 安装器\r\n" +
+                    "OfficeGO v" + typeof(CommandLine).Assembly.GetName().Version + " - Office Click-to-Run 安装器\r\n" +
                     "\r\n" +
-                    "用法: OfficeInstaller.exe [选项]\r\n" +
+                    "用法: OfficeGO.exe [选项]\r\n" +
                     "\r\n" +
                     "  --ini <路径>        指定 INI（默认: exe 目录 > 当前目录 > ProgramData）\r\n" +
-                    "  --log [路径]        启用日志（默认 %ProgramData%\\OfficeInstaller\\logs）\r\n" +
+                    "  --log [路径]        启用日志（默认 %ProgramData%\\OfficeGO\\logs）\r\n" +
                     "  --log-level <级别>  Debug | Info | Warn | Error（默认 Info）\r\n" +
                     "  --dry-run           只解析配置并打印决策，不鉴权、不下载、不安装\r\n" +
                     "  --config            强制打开配置窗口\r\n" +

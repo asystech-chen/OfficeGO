@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\office-installer.ini" Link="office-installer.ini.example" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\officego.ini" Link="officego.ini.example" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\docs\README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

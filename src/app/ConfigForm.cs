@@ -1573,7 +1573,7 @@ namespace OfficeInstaller
 
             if (answer == DialogResult.Yes)
             {
-                // The quick preset must not write office-installer.ini.
+                // The quick preset must not write officego.ini.
                 Accept(false);
             }
         }
@@ -2304,7 +2304,7 @@ namespace OfficeInstaller
             {
                 if (!string.IsNullOrEmpty(dir) && Paths.IsWritableDirectory(dir))
                 {
-                    return Path.Combine(dir, "office-installer.ini");
+                    return Path.Combine(dir, "officego.ini");
                 }
             }
             return null;

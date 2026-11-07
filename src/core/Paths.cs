@@ -26,7 +26,7 @@ namespace OfficeInstaller.Core
             get
             {
                 string root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-                return Path.Combine(root, "OfficeInstaller");
+                return Path.Combine(root, "OfficeGO");
             }
         }
 
@@ -42,7 +42,7 @@ namespace OfficeInstaller.Core
 
         public static string TempDirectory
         {
-            get { return Path.Combine(Path.GetTempPath(), "OfficeInstaller"); }
+            get { return Path.Combine(Path.GetTempPath(), "OfficeGO"); }
         }
 
         public static string NewLogFile()
@@ -142,13 +142,13 @@ namespace OfficeInstaller.Core
             List<string> candidates = new List<string>();
             if (!string.IsNullOrEmpty(ExeDirectory))
             {
-                candidates.Add(Path.Combine(ExeDirectory, "office-installer.ini"));
+                candidates.Add(Path.Combine(ExeDirectory, "officego.ini"));
             }
             if (!string.IsNullOrEmpty(CurrentDirectory))
             {
-                candidates.Add(Path.Combine(CurrentDirectory, "office-installer.ini"));
+                candidates.Add(Path.Combine(CurrentDirectory, "officego.ini"));
             }
-            candidates.Add(Path.Combine(ProgramDataRoot, "office-installer.ini"));
+            candidates.Add(Path.Combine(ProgramDataRoot, "officego.ini"));
 
             foreach (string candidate in candidates)
             {

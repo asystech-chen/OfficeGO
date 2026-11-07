@@ -535,7 +535,7 @@ namespace OfficeInstaller.Tests
 
         private static void TestPaths()
         {
-            True(Paths.DefaultCache.EndsWith("OfficeInstaller" + Path.DirectorySeparatorChar + "Source"),
+            True(Paths.DefaultCache.EndsWith("OfficeGO" + Path.DirectorySeparatorChar + "Source"),
                 "默认缓存路径");
             True(Paths.NewLogFile().Contains("logs"), "日志在 logs 目录");
         }
