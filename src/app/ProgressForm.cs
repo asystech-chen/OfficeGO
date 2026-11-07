@@ -187,7 +187,13 @@ namespace OfficeInstaller
             {
                 if (IsHandleCreated && !IsDisposed)
                 {
-                    BeginInvoke(new Action(Close));
+                    BeginInvoke(new Action(delegate
+                    {
+                        Trace("RequestCancel: closing (DialogResult)");
+                        try { DialogResult = DialogResult.Cancel; } catch { }
+                        try { Close(); } catch { }
+                        Trace("RequestCancel: closed");
+                    }));
                     Trace("RequestCancel: Close queued");
                 }
             }
