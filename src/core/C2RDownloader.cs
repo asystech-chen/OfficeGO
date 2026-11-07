@@ -534,11 +534,23 @@ namespace OfficeInstaller.Core
                     {
                         throw new InstallerException("下载失败: " + file.RelativePath + " | " + ex.Message);
                     }
-                    if (token.WaitHandle.WaitOne(attempt * 2000))
-                    {
-                        throw new OperationCanceledException(token);
-                    }
+                    CancelableSleep(attempt * 2000, token);
                 }
+            }
+        }
+
+        private static void CancelableSleep(int milliseconds, CancellationToken token)
+        {
+            int left = milliseconds;
+            while (left > 0)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(token);
+                }
+                int step = Math.Min(100, left);
+                System.Threading.Thread.Sleep(step);
+                left -= step;
             }
         }
 
@@ -774,10 +786,7 @@ namespace OfficeInstaller.Core
                     {
                         throw;
                     }
-                    if (token.WaitHandle.WaitOne(attempt * 1000))
-                    {
-                        throw new OperationCanceledException(token);
-                    }
+                    CancelableSleep(attempt * 1000, token);
                 }
             }
         }

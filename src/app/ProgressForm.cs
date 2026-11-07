@@ -147,6 +147,19 @@ namespace OfficeInstaller
             {
                 _cts.Cancel();
             }
+            // Do not keep the window (and the caller) waiting for the worker:
+            // the task unwinds on its own and reports are ignored once disposed.
+            try
+            {
+                if (IsHandleCreated && !IsDisposed)
+                {
+                    BeginInvoke(new Action(Close));
+                }
+            }
+            catch
+            {
+                // Form already gone.
+            }
         }
 
         public void Report(DownloadProgress progress)

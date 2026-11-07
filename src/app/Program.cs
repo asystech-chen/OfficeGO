@@ -410,13 +410,13 @@ namespace OfficeInstaller
 
                 form.ShowDialog();
 
-                if (task != null)
-                {
-                    try { task.Wait(); } catch { }
-                }
                 if (form.Cancelled)
                 {
                     throw new OperationCanceledException();
+                }
+                if (task != null)
+                {
+                    try { task.Wait(); } catch { }
                 }
                 if (error != null)
                 {
