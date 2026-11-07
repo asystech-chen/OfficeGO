@@ -1,0 +1,332 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   data-name="Слой 1"
+   viewBox="0 0 486 500"
+   version="1.1"
+   id="svg22"
+   sodipodi:docname="word.svg"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview22"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="2.348"
+     inkscape:cx="242.97274"
+     inkscape:cy="250"
+     inkscape:window-width="2560"
+     inkscape:window-height="1385"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg22" />
+  <defs
+     id="defs16">
+    <radialGradient
+       id="a"
+       cx="-689.34"
+       cy="753.93"
+       r="13.89"
+       data-name="Безымянный градиент"
+       fx="-689.34"
+       fy="753.93"
+       gradientTransform="matrix(47.56 0 0 -20.15 33260.63 15691.18)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".18"
+         stop-color="#1657f4"
+         id="stop1" />
+      <stop
+         offset=".57"
+         stop-color="#0036c4"
+         id="stop2" />
+    </radialGradient>
+    <radialGradient
+       id="c"
+       cx="-730.97"
+       cy="806.4"
+       r="13.89"
+       data-name="Безымянный градиент 3"
+       fx="-730.97"
+       fy="806.4"
+       gradientTransform="matrix(-20.22495 21.28288 52.40647 49.82267 -56559.12 -24498.36)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".14"
+         stop-color="#d471ff"
+         id="stop3" />
+      <stop
+         offset=".83"
+         stop-color="#509df5"
+         stop-opacity="0"
+         id="stop4" />
+    </radialGradient>
+    <radialGradient
+       id="d"
+       cx="-682.21"
+       cy="801.86"
+       r="13.89"
+       data-name="Безымянный градиент 4"
+       fx="-682.21"
+       fy="801.86"
+       gradientTransform="matrix(0 18.62 101.62 0 -81063.08 13022.32)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".28"
+         stop-color="#4f006f"
+         stop-opacity="0"
+         id="stop5" />
+      <stop
+         offset="1"
+         stop-color="#4f006f"
+         id="stop6" />
+    </radialGradient>
+    <radialGradient
+       id="f"
+       cx="-749.58"
+       cy="798.74"
+       r="13.89"
+       data-name="Безымянный градиент 6"
+       fx="-749.58"
+       fy="798.74"
+       gradientTransform="matrix(-28.7167 6.70901 16.06567 68.78884 -33867.69 -49911.37)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".06"
+         stop-color="#e4a7fe"
+         id="stop7" />
+      <stop
+         offset=".54"
+         stop-color="#e4a7fe"
+         stop-opacity="0"
+         id="stop8" />
+    </radialGradient>
+    <radialGradient
+       id="g"
+       cx="-675.64"
+       cy="797.48"
+       r="13.89"
+       data-name="Безымянный градиент 7"
+       fx="-675.64"
+       fy="797.48"
+       gradientTransform="matrix(15.99196 15.99755 15.99476 -15.99476 -1949 23805.98)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".08"
+         stop-color="#367af2"
+         id="stop9" />
+      <stop
+         offset=".87"
+         stop-color="#001a8f"
+         id="stop10" />
+    </radialGradient>
+    <radialGradient
+       id="h"
+       cx="-657.62"
+       cy="854.65"
+       r="13.89"
+       data-name="Безымянный градиент 8"
+       fx="-657.62"
+       fy="854.65"
+       gradientTransform="matrix(0 11.2 12.76 0 -10796.09 7734.8)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".59"
+         stop-color="#2763e5"
+         stop-opacity="0"
+         id="stop11" />
+      <stop
+         offset=".97"
+         stop-color="#58aafe"
+         id="stop12" />
+    </radialGradient>
+    <linearGradient
+       id="b"
+       x1="69.43"
+       x2="388.45"
+       y1="238.11"
+       y2="238.11"
+       data-name="Безымянный градиент 2"
+       gradientTransform="matrix(1 0 0 -1 0 502)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0"
+         stop-color="#66c0ff"
+         id="stop13" />
+      <stop
+         offset=".26"
+         stop-color="#0094f0"
+         id="stop14" />
+    </linearGradient>
+    <linearGradient
+       id="e"
+       x1="69.48"
+       x2="485.94"
+       y1="380.04"
+       y2="373.16"
+       data-name="Безымянный градиент 5"
+       gradientTransform="matrix(1 0 0 -1 0 502)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0"
+         stop-color="#9deaff"
+         id="stop15" />
+      <stop
+         offset=".2"
+         stop-color="#3bd5ff"
+         id="stop16" />
+    </linearGradient>
+    <radialGradient
+       id="f-7"
+       cx="-749.58002"
+       cy="798.73999"
+       r="13.89"
+       data-name="Безымянный градиент 6"
+       fx="-749.58002"
+       fy="798.73999"
+       gradientTransform="matrix(-5.5832221,-32.621511,-57.24591,18.250232,42020.464,-38536.903)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".06"
+         stop-color="#e4a7fe"
+         id="stop7-4" />
+      <stop
+         offset=".54"
+         stop-color="#e4a7fe"
+         stop-opacity="0"
+         id="stop8-0" />
+    </radialGradient>
+    <radialGradient
+       id="d-8"
+       cx="-682.21002"
+       cy="801.85999"
+       r="13.89"
+       data-name="Безымянный градиент 4"
+       fx="-682.21002"
+       fy="801.85999"
+       gradientTransform="matrix(-15.49552,0,0,115.43799,-10352.803,-92149.779)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".28"
+         stop-color="#4f006f"
+         stop-opacity="0"
+         id="stop5-8" />
+      <stop
+         offset="1"
+         stop-color="#4f006f"
+         id="stop6-2" />
+    </radialGradient>
+    <radialGradient
+       id="c-4"
+       cx="-730.96997"
+       cy="806.40002"
+       r="13.89"
+       data-name="Безымянный градиент 3"
+       fx="-730.96997"
+       fy="806.40002"
+       gradientTransform="matrix(-17.711562,-22.975078,-41.462308,59.532543,20871.818,-64313.845)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".14"
+         stop-color="#d471ff"
+         id="stop3-5" />
+      <stop
+         offset=".83"
+         stop-color="#509df5"
+         stop-opacity="0"
+         id="stop4-5" />
+    </radialGradient>
+    <radialGradient
+       id="a-1"
+       cx="-689.34003"
+       cy="753.92999"
+       r="13.89"
+       data-name="Безымянный градиент"
+       fx="-689.34003"
+       fy="753.92999"
+       gradientTransform="matrix(0,54.027064,16.768782,0,-12573.822,37719.322)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset=".18"
+         stop-color="#1657f4"
+         id="stop1-1" />
+      <stop
+         offset=".57"
+         stop-color="#0036c4"
+         id="stop2-5" />
+    </radialGradient>
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#b"
+       id="linearGradient22"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="matrix(0,1.1359769,0.83219762,0,66.578015,-63.987228)"
+       x1="69.43"
+       y1="238.11"
+       x2="388.45"
+       y2="238.11" />
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#e"
+       id="linearGradient23"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="matrix(0,1.1359769,0.83219762,0,66.578015,-63.987228)"
+       x1="69.48"
+       y1="380.04"
+       x2="485.94"
+       y2="373.16" />
+  </defs>
+  <path
+     d="M 171.22687,14.883654 368.75728,235.71759 240.39913,488.09761 H 108.69554 c -22.34451,0 -40.45313,-24.71887 -40.45313,-55.20848 V 109.52191 c 0,-52.266312 31.049292,-94.638256 69.34702,-94.638256 z"
+     style="fill:url(#a-1);stroke-width:0.972296"
+     id="path16-7" />
+  <path
+     d="m 310.5201,14.883654 c 28.72746,0 52.01235,31.784638 52.01235,70.987205 V 407.47732 l 29.34329,80.62029 H 247.39791 c -22.3445,0 -40.45313,-24.71887 -40.45313,-55.20848 V 109.52191 c 0,-52.266312 -31.04929,-94.638256 -69.34702,-94.638256 h 172.93065 z"
+     style="fill:url(#linearGradient22);stroke-width:0.972296"
+     id="path17-6" />
+  <path
+     d="m 310.5201,14.883654 c 28.72746,0 52.01235,31.784638 52.01235,70.987205 V 407.47732 l 29.34329,80.62029 H 247.39791 c -22.3445,0 -40.45313,-24.71887 -40.45313,-55.20848 V 109.52191 c 0,-52.266312 -31.04929,-94.638256 -69.34702,-94.638256 h 172.93065 z"
+     style="fill:url(#c-4);fill-opacity:0.6;stroke-width:0.972296"
+     id="path18-1" />
+  <path
+     d="m 310.5201,14.883654 c 28.72746,0 52.01235,31.784638 52.01235,70.987205 V 407.47732 l 29.34329,80.62029 H 247.39791 c -22.3445,0 -40.45313,-24.71887 -40.45313,-55.20848 V 109.52191 c 0,-52.266312 -31.04929,-94.638256 -69.34702,-94.638256 h 172.93065 z"
+     style="fill:url(#d-8);fill-opacity:0.1;stroke-width:0.972296"
+     id="path19-4" />
+  <path
+     d="m 414.99419,14.883654 c 38.29773,0 69.34703,42.371944 69.34703,94.638256 v 323.36722 c 0,30.48961 -18.10863,55.20848 -40.45313,55.20848 h -57.7878 c -22.34451,0 -40.45313,-24.71887 -40.45313,-55.20848 V 109.52191 c 0,-52.266312 -31.04929,-94.638256 -69.34703,-94.638256 z"
+     style="fill:url(#linearGradient23);stroke-width:0.972296"
+     id="path20-2" />
+  <path
+     d="m 414.99419,14.883654 c 38.29773,0 69.34703,42.371944 69.34703,94.638256 v 323.36722 c 0,30.48961 -18.10863,55.20848 -40.45313,55.20848 h -57.7878 c -22.34451,0 -40.45313,-24.71887 -40.45313,-55.20848 V 109.52191 c 0,-52.266312 -31.04929,-94.638256 -69.34703,-94.638256 z"
+     style="fill:url(#f-7);fill-opacity:0.8;stroke-width:0.972296"
+     id="path21-3" />
+  <rect
+     width="222.17"
+     height="222.22"
+     y="236.11"
+     rx="45.13"
+     ry="45.13"
+     style="fill:url(#g)"
+     id="rect21" />
+  <rect
+     width="222.17"
+     height="222.22"
+     y="236.11"
+     rx="45.13"
+     ry="45.13"
+     style="fill:url(#h);fill-opacity:.65"
+     id="rect22" />
+  <path
+     d="m 185.55642,286.28537 -27.34,126.97 -32.69,0.02 -16.14,-76.19 -16.899998,76.19 h -33 l -26.28,-126.97 h 26.95 l 16.21,83.79 16.11,-83.79 h 33.039998 l 16.87,83.79 15.82,-83.79 27.34,-0.02 z"
+     style="fill:#ffffff"
+     id="path22" />
+</svg>
