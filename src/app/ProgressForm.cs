@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
@@ -20,6 +21,22 @@ namespace OfficeInstaller
         private readonly Button _cancel;
 
         public bool Cancelled { get; private set; }
+
+        internal static void Trace(string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(OfficeInstaller.Core.Paths.TempDirectory);
+                File.AppendAllText(
+                    Path.Combine(OfficeInstaller.Core.Paths.TempDirectory, "cancel-debug.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " [T" +
+                    Thread.CurrentThread.ManagedThreadId + "] " + message + Environment.NewLine);
+            }
+            catch
+            {
+                // Diagnostics must never break the app.
+            }
+        }
         public bool Completed { get; private set; }
 
         public void MarkCompleted()
@@ -98,6 +115,7 @@ namespace OfficeInstaller
             // download keeps running would block the caller on task.Wait().
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
+                Trace("FormClosing: reason=" + e.CloseReason + " cancel=" + e.Cancel);
                 if (e.CloseReason == CloseReason.UserClosing)
                 {
                     e.Cancel = true;
@@ -141,8 +159,10 @@ namespace OfficeInstaller
                 return;
             }
             Cancelled = true;
+            Trace("RequestCancel: enter");
             _cancel.Enabled = false;
             _cancel.Text = "正在取消…";
+            try { Hide(); } catch { }
 
             // CancellationTokenSource.Cancel() runs callbacks synchronously on
             // the calling thread, and HttpWebRequest.Abort() can block on a lock
@@ -158,6 +178,7 @@ namespace OfficeInstaller
                     }));
                 cancelThread.IsBackground = true;
                 cancelThread.Start();
+                Trace("RequestCancel: cancel thread started");
             }
 
             // Close immediately; the caller no longer waits for the worker.
@@ -167,11 +188,12 @@ namespace OfficeInstaller
                 if (IsHandleCreated && !IsDisposed)
                 {
                     BeginInvoke(new Action(Close));
+                    Trace("RequestCancel: Close queued");
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Form already gone.
+                Trace("RequestCancel: Close queue failed: " + ex.Message);
             }
         }
 
