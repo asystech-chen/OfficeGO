@@ -200,7 +200,6 @@ namespace OfficeInstaller
                 }
                 catch (OperationCanceledException)
                 {
-                    ProgressForm.Trace("cancel caught: returning 0");
                     log.Info("用户取消下载");
                     return 0;
                 }
@@ -312,11 +311,8 @@ namespace OfficeInstaller
             }
             finally
             {
-                ProgressForm.Trace("Main finally: KillAll start");
                 try { ProcessTracker.KillAll(); } catch { }
-                ProgressForm.Trace("Main finally: KillAll done");
                 try { ConsoleHelper.Detach(); } catch { }
-                ProgressForm.Trace("Main finally: end");
             }
         }
 
@@ -393,7 +389,6 @@ namespace OfficeInstaller
                         }
                         catch (Exception ex)
                         {
-                            ProgressForm.Trace("worker ended: " + ex.GetType().Name + " " + ex.Message);
                             error = ex;
                         }
                         finally
@@ -415,7 +410,6 @@ namespace OfficeInstaller
                 };
 
                 form.ShowDialog();
-                ProgressForm.Trace("install ShowDialog returned, cancelled=" + form.Cancelled);
 
                 if (form.Cancelled)
                 {
@@ -423,9 +417,7 @@ namespace OfficeInstaller
                 }
                 if (task != null)
                 {
-                    ProgressForm.Trace("waiting for download task");
                     try { task.Wait(); } catch { }
-                    ProgressForm.Trace("download task finished");
                 }
                 if (error != null)
                 {

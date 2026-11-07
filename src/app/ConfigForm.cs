@@ -1918,7 +1918,6 @@ namespace OfficeInstaller
                         }
                         catch (Exception ex)
                         {
-                            ProgressForm.Trace("worker ended: " + ex.GetType().Name + " " + ex.Message);
                             error = ex;
                         }
                         finally
@@ -1940,16 +1939,13 @@ namespace OfficeInstaller
                 };
 
                 form.ShowDialog(this);
-                ProgressForm.Trace("ShowDialog returned, cancelled=" + form.Cancelled);
                 if (form.Cancelled)
                 {
                     throw new OperationCanceledException();
                 }
                 if (task != null)
                 {
-                    ProgressForm.Trace("waiting for download task");
                     try { task.Wait(); } catch { }
-                    ProgressForm.Trace("download task finished");
                 }
                 if (error != null)
                 {
