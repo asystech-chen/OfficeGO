@@ -66,7 +66,7 @@ namespace OfficeInstaller
                 if (!cli.DryRun && !cli.NoConfigUi &&
                     (cli.Configure || iniPath == null || iniProblem || cfg.Warnings.Count > 0))
                 {
-                    using (ConfigForm form = new ConfigForm(cfg, iniPath))
+                    using (ConfigForm form = new ConfigForm(cfg, iniPath, log))
                     {
                         if (form.ShowDialog() != DialogResult.OK)
                         {

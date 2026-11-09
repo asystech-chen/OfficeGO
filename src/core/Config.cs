@@ -36,6 +36,10 @@ namespace OfficeInstaller.Core
         public string CachePath = string.Empty;
         public bool KeepSource = true;
         public int Threads = 8;
+        /// <summary>低于该速度（KB/s）视为链路异常并重连；0 表示关闭看门狗。</summary>
+        public int MinSpeedKBps = 256;
+        /// <summary>速度统计窗口（秒），连续两个窗口偏低才重连。</summary>
+        public int StallSeconds = 30;
 
         public bool ForceAppShutdown = true;
         public bool UpdatesEnabled = false;
@@ -46,7 +50,8 @@ namespace OfficeInstaller.Core
         public string KmsHost = string.Empty;
         public int KmsPort = 1688;
         public string ActivationProductKey = string.Empty;
-        /// <summary>密钥只在内存中使用，不再写入 INI。</summary>
+        /// <summary>是否把产品密钥加密后写回 INI；默认关闭。</summary>
+        public bool SaveProductKey = false;
         public bool FailOnActivationError = false;
 
         public string ServerUrl = "https://security.asystech.cn";
@@ -94,6 +99,8 @@ namespace OfficeInstaller.Core
                 }
                 cfg.ScanDrives = ini.GetBool("source", "ScanDrives", true);
                 cfg.Threads = ini.GetInt("source", "Threads", 8);
+                cfg.MinSpeedKBps = ini.GetInt("source", "MinSpeedKBps", 256);
+                cfg.StallSeconds = ini.GetInt("source", "StallSeconds", 30);
                 cfg.Prefer = ini.Get("source", "Prefer", "Auto").Trim();
                 cfg.OfflineOnly = ini.GetBool("source", "OfflineOnly", false);
                 cfg.DownloadMode = ini.Get("source", "DownloadMode", "Auto").Trim();
@@ -120,7 +127,21 @@ namespace OfficeInstaller.Core
                 cfg.KmsEnabled = ini.GetBool("activate", "KmsEnabled", true);
                 cfg.KmsHost = ini.Get("activate", "KmsHost", string.Empty).Trim();
                 cfg.KmsPort = ini.GetInt("activate", "KmsPort", 1688);
-                cfg.ActivationProductKey = ini.Get("activate", "ProductKey", string.Empty).Trim();
+                string storedKey = ini.Get("activate", "ProductKey", string.Empty).Trim();
+                if (!string.IsNullOrEmpty(storedKey))
+                {
+                    string plainKey;
+                    if (SecretProtector.TryUnprotect(storedKey, out plainKey))
+                    {
+                        cfg.ActivationProductKey = plainKey;
+                    }
+                    else
+                    {
+                        cfg.Warn("INI 中的产品密钥无法解密，已忽略");
+                    }
+                }
+                cfg.SaveProductKey = ini.GetBool("activate", "SaveProductKey",
+                    !string.IsNullOrEmpty(storedKey));
                 cfg.FailOnActivationError = ini.GetBool("activate", "FailOnActivationError", false);
 
                 cfg.ServerUrl = ini.Get("auth", "ServerUrl", cfg.ServerUrl).Trim();
@@ -397,6 +418,18 @@ namespace OfficeInstaller.Core
             {
                 Warn("Threads 上限为 8，已收窄");
                 Threads = 8;
+            }
+
+            if (MinSpeedKBps < 0)
+            {
+                Warn("MinSpeedKBps 无效，已改用默认 256");
+                MinSpeedKBps = 256;
+            }
+
+            if (StallSeconds < 5)
+            {
+                Warn("StallSeconds 小于 5，已改用 30");
+                StallSeconds = 30;
             }
 
             VisioEdition = NormalizeEditionLenient(VisioEdition, InstallVisio, "VisioEdition");

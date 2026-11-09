@@ -97,9 +97,12 @@ namespace OfficeInstaller
 
             // The close button acts as cancel: leaving the dialog while the
             // download keeps running would block the caller on task.Wait().
+            // Note: programmatic Close() also reports CloseReason.UserClosing,
+            // so only intercept while the download is still running. Otherwise
+            // the dialog could never be closed by the completion path.
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
-                if (e.CloseReason == CloseReason.UserClosing)
+                if (e.CloseReason == CloseReason.UserClosing && !Completed && !Cancelled)
                 {
                     e.Cancel = true;
                     RequestCancel();
@@ -201,6 +204,27 @@ namespace OfficeInstaller
                 return;
             }
 
+            if (progress.Merging)
+            {
+                double mergePercent = progress.MergeTotal > 0
+                    ? progress.MergeBytes * 100.0 / progress.MergeTotal
+                    : 0.0;
+                if (mergePercent > 100.0)
+                {
+                    mergePercent = 100.0;
+                }
+                int mergeValue = (int)Math.Round(mergePercent * 10.0);
+                _bar.Style = ProgressBarStyle.Continuous;
+                _bar.Value = Math.Max(0, Math.Min(1000, mergeValue));
+                _detail.Text = "合并分片 " + mergePercent.ToString("0.0") + "%（" +
+                               C2RDownloader.FormatSize(progress.MergeBytes) + " / " +
+                               C2RDownloader.FormatSize(progress.MergeTotal) + "）";
+                _speed.Text = "合并速度: " + C2RDownloader.FormatSize((long)progress.BytesPerSecond) + "/s";
+                _file.Text = progress.CurrentFile ?? string.Empty;
+                _mode.Text = "合并分片";
+                return;
+            }
+
             if (progress.TotalKnown && progress.TotalBytes > 0)
             {
                 double percent = progress.BytesDownloaded * 100.0 / progress.TotalBytes;
@@ -223,7 +247,9 @@ namespace OfficeInstaller
 
             _speed.Text = "速度: " + C2RDownloader.FormatSize((long)progress.BytesPerSecond) + "/s";
             _file.Text = progress.CurrentFile ?? string.Empty;
-            _mode.Text = progress.Mode ?? string.Empty;
+            _mode.Text = string.IsNullOrEmpty(progress.Status)
+                ? (progress.Mode ?? string.Empty)
+                : progress.Status;
         }
     }
 }

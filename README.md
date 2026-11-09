@@ -206,6 +206,7 @@ KmsEnabled=True
 KmsHost=kms.example.com   ; 可留空（留空则按 MAK 激活）
 KmsPort=1688
 ProductKey=               ; 可选：批量版 MAK/GVLK 密钥
+SaveProductKey=False      ; 勾选后密钥加密写入 INI（默认不写）
 FailOnActivationError=False
 ```
 
@@ -217,7 +218,7 @@ FailOnActivationError=False
 - 只填密钥、不填主机 → 按 MAK 联网激活
 - 只填主机 → 使用系统已安装的 GVLK 走 KMS
 
-**安全**：日志只显示密钥末 5 位；密钥不写入 INI，只保存在内存中用于本次安装。输入密钥时会自动大写、过滤非法字符、补短横线，并校验位数与校验位。
+**安全**：日志只显示密钥末 5 位；密钥默认不写入 INI，只保存在内存中用于本次安装；勾选「保存到 INI（加密）」后以 `enc1:` AES 密文写入（仅防明文，不是强加密）。输入密钥时会自动大写、过滤非法字符、补短横线，并校验位数与校验位。
 
 **前提**：KMS 主机必须是您单位/你自己有权使用的 KMS 服务器，MAK 密钥必须是你合法持有的授权。
 本工具不内置 KMS 模拟器、GVLK 自动填充或任何绕过逻辑。

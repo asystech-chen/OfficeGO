@@ -25,7 +25,11 @@ namespace OfficeInstaller.Core
         public double BytesPerSecond;
         public string CurrentFile;
         public string Mode;
+        public string Status;
         public bool TotalKnown;
+        public bool Merging;
+        public long MergeBytes;
+        public long MergeTotal;
     }
 
     /// <summary>
@@ -35,6 +39,7 @@ namespace OfficeInstaller.Core
     public static class C2RDownloader
     {
         private const int MaxAttempts = 3;
+        private const int MaxStallReconnects = 3;
         private const long SegmentedThresholdBytes = 64L * 1024 * 1024;
         private const long MinSegmentBytes = 16L * 1024 * 1024;
 
@@ -184,7 +189,7 @@ namespace OfficeInstaller.Core
             log.Info("下载目标目录: " + root);
             log.Info("需要下载 " + files.Count + " 个文件");
 
-            DownloadAll(files, root, log, onProgress, cfg.Threads, token);
+            DownloadAll(files, root, log, onProgress, cfg.Threads, cfg.MinSpeedKBps, cfg.StallSeconds, token);
 
             C2RSource source = new C2RSource();
             source.RootPath = root;
@@ -207,13 +212,13 @@ namespace OfficeInstaller.Core
             List<C2RFile> files = BuildBootstrapFileList(cfg, version);
             log.Info("在线安装：仅下载 C2R 引导文件到 " + root);
 
-            DownloadAll(files, root, log, onProgress, cfg.Threads, token);
+            DownloadAll(files, root, log, onProgress, cfg.Threads, cfg.MinSpeedKBps, cfg.StallSeconds, token);
             return root;
         }
 
         private static void DownloadAll(
             List<C2RFile> files, string root, Logger log, Action<DownloadProgress> onProgress,
-            int threads, CancellationToken token)
+            int threads, int minSpeedKBps, int stallSeconds, CancellationToken token)
         {
             C2RVersion.TryEnableTls12();
             log.Info("HTTP 连接上限: " + System.Net.ServicePointManager.DefaultConnectionLimit);
@@ -244,11 +249,13 @@ namespace OfficeInstaller.Core
                     token.ThrowIfCancellationRequested();
                     string target = Path.Combine(root, file.RelativePath);
                     state.CurrentFile = file.RelativePath;
-                    DownloadOne(file, target, log, state, threads, writeGate, token);
+                    state.Status = null;
+                    DownloadOne(file, target, log, state, threads, writeGate, token, minSpeedKBps, stallSeconds);
                 }
             }
 
             state.Emit(true);
+            log.Info("下载任务全部结束");
         }
 
         private static long Preflight(
@@ -377,7 +384,8 @@ namespace OfficeInstaller.Core
 
         private static void DownloadOne(
             C2RFile file, string target, Logger log, ProgressState state,
-            int threads, System.Threading.SemaphoreSlim writeGate, CancellationToken token)
+            int threads, System.Threading.SemaphoreSlim writeGate, CancellationToken token,
+            int minSpeedKBps, int stallSeconds)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             DateTime fileStarted = DateTime.UtcNow;
@@ -390,18 +398,25 @@ namespace OfficeInstaller.Core
 
             if (segmented)
             {
-                if (TryDownloadSegmented(file, target, log, state, threads, writeGate, token))
+                if (TryDownloadSegmented(file, target, log, state, threads, writeGate, token,
+                        minSpeedKBps, stallSeconds))
                 {
                     double seconds = (DateTime.UtcNow - fileStarted).TotalSeconds;
                     log.Info("完成 " + file.RelativePath + " (" + FormatSize(file.ExpectedSize) +
                              ", " + FormatSize((long)(file.ExpectedSize / Math.Max(0.001, seconds))) + "/s)");
+                    state.Status = null;
                     state.CompleteFile();
                     return;
                 }
                 log.Warn("分段下载失败，回退单线程: " + file.RelativePath);
             }
 
-            for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+            // A throttled CDN/proxy connection can crawl without ever timing
+            // out. Watch the throughput and reconnect when it stays low; the
+            // partial file is resumed with a Range request.
+            int stallReconnects = 0;
+            bool watchdogEnabled = true;
+            for (int attempt = 1; attempt <= MaxAttempts; )
             {
                 try
                 {
@@ -439,7 +454,7 @@ namespace OfficeInstaller.Core
                     request.UserAgent = "OfficeGO/0.4";
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 120000;
-                    request.KeepAlive = attempt == 1;
+                    request.KeepAlive = attempt == 1 && stallReconnects == 0;
                     if (existing > 0)
                     {
                         request.AddRange(existing);
@@ -474,6 +489,9 @@ namespace OfficeInstaller.Core
                             byte[] buffer = new byte[1024 * 1024];
                             long written = append ? existing : 0;
                             DateTime lastLog = DateTime.UtcNow;
+                            SpeedWatchdog watchdog = watchdogEnabled
+                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds)
+                                : null;
 
                             while (true)
                             {
@@ -482,6 +500,11 @@ namespace OfficeInstaller.Core
                                 if (read <= 0)
                                 {
                                     break;
+                                }
+                                double rate;
+                                if (watchdog != null && watchdog.Add(read, out rate))
+                                {
+                                    throw new StallException(rate);
                                 }
                                 output.Write(buffer, 0, read);
                                 written += read;
@@ -516,8 +539,26 @@ namespace OfficeInstaller.Core
                     double elapsed = (DateTime.UtcNow - fileStarted).TotalSeconds;
                     log.Info("完成 " + file.RelativePath + " (" + FormatSize(finalLength) +
                              ", " + FormatSize((long)(finalLength / Math.Max(0.001, elapsed))) + "/s)");
+                    state.Status = null;
                     state.CompleteFile();
                     return;
+                }
+                catch (StallException ex)
+                {
+                    stallReconnects++;
+                    bool givingUp = stallReconnects >= MaxStallReconnects;
+                    if (givingUp)
+                    {
+                        watchdogEnabled = false;
+                    }
+                    state.Status = givingUp
+                        ? "速度异常，已降速继续下载"
+                        : "速度异常，正在重连（" + stallReconnects + "/" + MaxStallReconnects + "）";
+                    state.Emit(true);
+                    log.Warn("链路低速，重连（" + stallReconnects + "）：" + file.RelativePath +
+                             "，" + FormatSize((long)ex.BytesPerSecond) + "/s");
+                    CancelableSleep(2000, token);
+                    continue;
                 }
                 catch (OperationCanceledException)
                 {
@@ -534,6 +575,7 @@ namespace OfficeInstaller.Core
                     {
                         throw new InstallerException("下载失败: " + file.RelativePath + " | " + ex.Message);
                     }
+                    attempt++;
                     CancelableSleep(attempt * 2000, token);
                 }
             }
@@ -554,9 +596,67 @@ namespace OfficeInstaller.Core
             }
         }
 
+        /// <summary>
+        /// Watches throughput over fixed windows. Two consecutive windows below
+        /// the threshold mean the connection is throttled or stalled and should
+        /// be re-established.
+        /// </summary>
+        private sealed class SpeedWatchdog
+        {
+            private readonly long _minBytesPerSecond;
+            private readonly int _windowSeconds;
+            private DateTime _windowStart = DateTime.UtcNow;
+            private long _windowBytes;
+            private int _slowWindows;
+
+            public SpeedWatchdog(long minBytesPerSecond, int windowSeconds)
+            {
+                _minBytesPerSecond = minBytesPerSecond;
+                _windowSeconds = Math.Max(5, windowSeconds);
+            }
+
+            public bool Add(int bytes, out double rate)
+            {
+                rate = 0;
+                if (_minBytesPerSecond <= 0)
+                {
+                    return false;
+                }
+                _windowBytes += bytes;
+                DateTime now = DateTime.UtcNow;
+                double seconds = (now - _windowStart).TotalSeconds;
+                if (seconds < _windowSeconds)
+                {
+                    return false;
+                }
+                rate = _windowBytes / seconds;
+                _windowStart = now;
+                _windowBytes = 0;
+                if (rate >= _minBytesPerSecond)
+                {
+                    _slowWindows = 0;
+                    return false;
+                }
+                _slowWindows++;
+                return _slowWindows >= 2;
+            }
+        }
+
+        private sealed class StallException : IOException
+        {
+            public readonly double BytesPerSecond;
+
+            public StallException(double bytesPerSecond)
+                : base("下载速度异常: " + FormatSize((long)bytesPerSecond) + "/s")
+            {
+                BytesPerSecond = bytesPerSecond;
+            }
+        }
+
         private static bool TryDownloadSegmented(
             C2RFile file, string target, Logger log, ProgressState state, int threads,
-            System.Threading.SemaphoreSlim writeGate, CancellationToken token)
+            System.Threading.SemaphoreSlim writeGate, CancellationToken token,
+            int minSpeedKBps, int stallSeconds)
         {
             long size = file.ExpectedSize;
             // Use a few large contiguous ranges instead of dozens of 32 MB
@@ -577,12 +677,50 @@ namespace OfficeInstaller.Core
                 return false;
             }
 
+            // Resume after an interrupted merge. Parts are merged in order and
+            // deleted as soon as they are in the target, so the target length
+            // is always a whole number of chunks.
+            long merged = 0;
+            if (File.Exists(target))
+            {
+                long existingTarget = new FileInfo(target).Length;
+                if (existingTarget == size)
+                {
+                    log.Info("已存在完整文件，跳过: " + file.RelativePath);
+                    state.BeginFile(size);
+                    return true;
+                }
+                if (existingTarget > 0 && existingTarget < size && existingTarget % chunkSize == 0)
+                {
+                    merged = existingTarget;
+                    log.Info("续传合并: " + file.RelativePath + " 已有前缀 " + FormatSize(merged));
+                }
+                else
+                {
+                    // Not aligned to a chunk boundary; cannot resume safely.
+                    try { File.Delete(target); } catch { }
+                }
+            }
+
+            int firstChunk = (int)(merged / chunkSize);
+            if (firstChunk >= chunkCount)
+            {
+                firstChunk = chunkCount - 1;
+            }
+
             string[] parts = new string[chunkCount];
-            state.BeginSegmentedFile(chunkCount);
+            CleanStaleParts(target, chunkSize);
+            for (int i = 0; i < firstChunk; i++)
+            {
+                parts[i] = PartPath(target, chunkSize, i);
+                try { if (File.Exists(parts[i])) { File.Delete(parts[i]); } } catch { }
+            }
+
+            state.BeginSegmentedFile(chunkCount, merged);
 
             try
             {
-                int next = -1;
+                int next = firstChunk - 1;
                 Task[] tasks = new Task[workers];
 
                 for (int w = 0; w < workers; w++)
@@ -601,40 +739,34 @@ namespace OfficeInstaller.Core
 
                             long start = index * chunkSize;
                             long end = Math.Min(size - 1, start + chunkSize - 1);
-                            parts[index] = target + ".part" + chunkSize + "_" + index.ToString("D6");
-                            DownloadSegment(file, start, end, parts[index], index, log, state, writeGate, token);
+                            parts[index] = PartPath(target, chunkSize, index);
+                            DownloadSegment(file, start, end, parts[index], index, log, state, writeGate, token,
+                                minSpeedKBps, stallSeconds);
                         }
                     }, TaskCreationOptions.LongRunning);
                 }
 
                 Task.WaitAll(tasks);
 
+                long expectedRemaining = size - merged;
                 long totalParts = 0;
-                foreach (string part in parts)
+                for (int i = firstChunk; i < chunkCount; i++)
                 {
-                    totalParts += new FileInfo(part).Length;
+                    if (string.IsNullOrEmpty(parts[i]) || !File.Exists(parts[i]))
+                    {
+                        throw new InstallerException("缺少分片: " + i);
+                    }
+                    totalParts += new FileInfo(parts[i]).Length;
                 }
-                if (totalParts != size)
+                if (totalParts != expectedRemaining)
                 {
-                    throw new InstallerException("分段大小不符: " + totalParts + " != " + size);
+                    throw new InstallerException(
+                        "分段大小不符: " + totalParts + " != " + expectedRemaining);
                 }
-
-                state.CurrentFile = "合并分片: " + Path.GetFileName(target);
-                state.Emit(true);
-                log.Info("合并分片: " + file.RelativePath);
-
-                MergeParts(parts, target, size, token);
-                return true;
             }
             catch (OperationCanceledException)
             {
-                foreach (string part in parts)
-                {
-                    if (!string.IsNullOrEmpty(part))
-                    {
-                        try { File.Delete(part); } catch { }
-                    }
-                }
+                DeleteParts(parts);
                 try { File.Delete(target); } catch { }
                 throw;
             }
@@ -642,46 +774,78 @@ namespace OfficeInstaller.Core
             {
                 if (token.IsCancellationRequested)
                 {
-                    foreach (string part in parts)
-                    {
-                        if (!string.IsNullOrEmpty(part))
-                        {
-                            try { File.Delete(part); } catch { }
-                        }
-                    }
+                    DeleteParts(parts);
                     try { File.Delete(target); } catch { }
                     throw new OperationCanceledException();
                 }
                 log.Warn("分段下载失败 (" + file.RelativePath + "): " + ex.Message);
-                foreach (string part in parts)
-                {
-                    if (string.IsNullOrEmpty(part))
-                    {
-                        continue;
-                    }
-                    try { File.Delete(part); } catch { }
-                }
+                DeleteParts(parts);
                 state.BeginFile(0);
                 return false;
+            }
+
+            // Merge phase. A failure here keeps the downloaded parts and the
+            // already merged prefix so a retry can resume; only a plain
+            // segment-download failure falls back to the single-thread path.
+            state.CurrentFile = Path.GetFileName(target);
+            state.Mode = "合并分片";
+            state.Emit(true);
+            log.Info("合并分片: " + file.RelativePath + "（" + FormatSize(merged) +
+                     " 已合并，剩余 " + (chunkCount - firstChunk) + " 片）");
+
+            try
+            {
+                EnsureSpaceForMerge(target, chunkSize, log);
+                state.BeginMerge(merged, size);
+                MergeParts(parts, target, firstChunk, chunkCount, size, merged, state, log, token);
+                state.EndMerge();
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                DeleteParts(parts);
+                try { File.Delete(target); } catch { }
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    DeleteParts(parts);
+                    try { File.Delete(target); } catch { }
+                    throw new OperationCanceledException();
+                }
+                log.Error("合并分片失败: " + file.RelativePath + " | " + ex.Message);
+                throw new InstallerException(
+                    "合并分片失败：" + file.RelativePath + " — " + ex.Message +
+                    "（已下载的分片已保留，可清理磁盘后重试）", ex);
             }
         }
 
         private static void DownloadSegment(
             C2RFile file, long start, long end, string partPath,
             int index, Logger log, ProgressState state, System.Threading.SemaphoreSlim writeGate,
-            CancellationToken token)
+            CancellationToken token, int minSpeedKBps, int stallSeconds)
         {
             long segmentLength = end - start + 1;
             DateTime started = DateTime.UtcNow;
             long readTicks = 0;
             long writeTicks = 0;
 
-            for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+            int stallReconnects = 0;
+            bool watchdogEnabled = true;
+            for (int attempt = 1; attempt <= MaxAttempts; )
             {
                 try
                 {
                     long existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
-                    if (existing >= segmentLength)
+                    if (existing > segmentLength)
+                    {
+                        // A stale/oversized part from an earlier run: start over.
+                        try { File.Delete(partPath); } catch { }
+                        existing = 0;
+                    }
+                    if (existing == segmentLength)
                     {
                         state.SetSegment(index, segmentLength);
                         return;
@@ -704,7 +868,7 @@ namespace OfficeInstaller.Core
                     request.ServicePoint.ConnectionLimit = 32;
                     // A retry gets a fresh connection instead of reusing a
                     // connection the proxy/CDN may have throttled.
-                    request.KeepAlive = attempt == 1;
+                    request.KeepAlive = attempt == 1 && stallReconnects == 0;
 
                     using (token.Register(delegate { try { request.Abort(); } catch { } }))
                     using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
@@ -721,6 +885,9 @@ namespace OfficeInstaller.Core
                             byte[] buffer = new byte[1024 * 1024];
                             long written = existing;
                             state.SetSegment(index, written);
+                            SpeedWatchdog watchdog = watchdogEnabled
+                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds)
+                                : null;
 
                             while (true)
                             {
@@ -731,6 +898,11 @@ namespace OfficeInstaller.Core
                                 if (read <= 0)
                                 {
                                     break;
+                                }
+                                double rate;
+                                if (watchdog != null && watchdog.Add(read, out rate))
+                                {
+                                    throw new StallException(rate);
                                 }
                                 if (writeGate != null)
                                 {
@@ -761,6 +933,7 @@ namespace OfficeInstaller.Core
                         }
                     }
                     state.SetSegment(index, segmentLength);
+                    state.Status = null;
                     double seconds = (DateTime.UtcNow - started).TotalSeconds;
                     double readSeconds = Math.Max(0.001, (double)readTicks / Stopwatch.Frequency);
                     double writeSeconds = Math.Max(0.001, (double)writeTicks / Stopwatch.Frequency);
@@ -769,6 +942,23 @@ namespace OfficeInstaller.Core
                              "（读 " + FormatSize((long)(segmentLength / readSeconds)) +
                              "/s，写 " + FormatSize((long)(segmentLength / writeSeconds)) + "/s）");
                     return;
+                }
+                catch (StallException ex)
+                {
+                    stallReconnects++;
+                    bool givingUp = stallReconnects >= MaxStallReconnects;
+                    if (givingUp)
+                    {
+                        watchdogEnabled = false;
+                    }
+                    state.Status = givingUp
+                        ? "速度异常，已降速继续下载"
+                        : "速度异常，正在重连（" + stallReconnects + "/" + MaxStallReconnects + "）";
+                    state.Emit(true);
+                    log.Warn("链路低速，重连（" + stallReconnects + "）: " + file.RelativePath +
+                              "#" + index + "，" + FormatSize((long)ex.BytesPerSecond) + "/s");
+                    CancelableSleep(2000, token);
+                    continue;
                 }
                 catch (OperationCanceledException)
                 {
@@ -786,38 +976,174 @@ namespace OfficeInstaller.Core
                     {
                         throw;
                     }
+                    attempt++;
                     CancelableSleep(attempt * 1000, token);
                 }
             }
         }
 
-        private static void MergeParts(string[] parts, string target, long expectedSize, CancellationToken token)
+        private static void MergeParts(
+            string[] parts, string target, int firstIndex, int count, long expectedSize,
+            long mergedSoFar, ProgressState state, Logger log, CancellationToken token)
         {
-            using (FileStream output = new FileStream(
-                target, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 1024, false))
+            long boundary = mergedSoFar;
+            long committed = mergedSoFar;
+            FileStream output = null;
+            try
             {
-                byte[] buffer = new byte[1024 * 1024];
-                foreach (string part in parts)
+                output = new FileStream(
+                    target,
+                    firstIndex == 0 ? FileMode.Create : FileMode.Append,
+                    FileAccess.Write, FileShare.None, 4 * 1024 * 1024, false);
+
+                byte[] buffer = new byte[4 * 1024 * 1024];
+
+                for (int index = firstIndex; index < count; index++)
                 {
                     token.ThrowIfCancellationRequested();
+                    string part = parts[index];
+                    DateTime started = DateTime.UtcNow;
+                    long partBytes = 0;
+                    log.Info("合并分片 #" + index + " 开始: " + FormatSize(new FileInfo(part).Length));
+
                     using (FileStream input = new FileStream(
-                        part, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, false))
+                        part, FileMode.Open, FileAccess.Read, FileShare.Read,
+                        4 * 1024 * 1024, FileOptions.SequentialScan))
                     {
                         int read;
                         while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                         {
+                            token.ThrowIfCancellationRequested();
                             output.Write(buffer, 0, read);
+                            partBytes += read;
+                            committed += read;
+                            state.SetMergeProgress(committed);
                         }
                     }
+
+                    boundary = committed;
                     // Free each part as we go so peak disk usage stays close to
                     // the final file size instead of 2x.
+                    log.Info("合并分片 #" + index + " 已写入，删除分片文件");
                     try { File.Delete(part); } catch { }
+                    log.Info("合并分片 #" + index + " 完成: " + FormatSize(partBytes) +
+                             "（" + (DateTime.UtcNow - started).TotalSeconds.ToString("0.0") + " 秒）");
+                }
+
+                output.Flush();
+                log.Info("合并收尾: 缓冲已刷新，关闭文件");
+                long finalLength = output.Length;
+                if (finalLength != expectedSize)
+                {
+                    throw new InstallerException(
+                        "合并后文件大小不符: " + finalLength + " != " + expectedSize);
+                }
+                log.Info("合并完成: " + Path.GetFileName(target) + " " + FormatSize(finalLength));
+            }
+            catch
+            {
+                // Roll back to the last fully merged chunk so the next run can
+                // resume from a clean boundary instead of starting over.
+                try
+                {
+                    if (output != null)
+                    {
+                        output.Flush();
+                        output.SetLength(boundary);
+                    }
+                }
+                catch
+                {
+                    // Best effort; the original failure is reported separately.
+                }
+                throw;
+            }
+            finally
+            {
+                if (output != null)
+                {
+                    try
+                    {
+                        output.Dispose();
+                        log.Info("合并收尾: 目标文件已关闭");
+                    }
+                    catch (Exception ex)
+                    {
+                        log.Warn("合并收尾: 关闭目标文件失败 | " + ex.Message);
+                    }
                 }
             }
+        }
 
-            if (new FileInfo(target).Length != expectedSize)
+        private static string PartPath(string target, long chunkSize, int index)
+        {
+            return target + ".part" + chunkSize + "_" + index.ToString("D6");
+        }
+
+        /// <summary>Removes part files left over from a different chunk layout.</summary>
+        private static void CleanStaleParts(string target, long chunkSize)
+        {
+            try
             {
-                throw new InstallerException("合并后文件大小不符: " + target);
+                string dir = Path.GetDirectoryName(target);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                {
+                    return;
+                }
+                string name = Path.GetFileName(target);
+                string prefix = name + ".part";
+                string keep = prefix + chunkSize + "_";
+                foreach (string file in Directory.GetFiles(dir, prefix + "*"))
+                {
+                    string fileName = Path.GetFileName(file);
+                    if (fileName.StartsWith(keep, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    try { File.Delete(file); } catch { }
+                }
+            }
+            catch
+            {
+                // Best effort: stale parts only waste disk space.
+            }
+        }
+
+        private static void DeleteParts(string[] parts)
+        {
+            foreach (string part in parts)
+            {
+                if (string.IsNullOrEmpty(part))
+                {
+                    continue;
+                }
+                try { File.Delete(part); } catch { }
+            }
+        }
+
+        private static void EnsureSpaceForMerge(string target, long chunkSize, Logger log)
+        {
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(target));
+                DriveInfo drive = new DriveInfo(root);
+                long free = drive.AvailableFreeSpace;
+                long need = chunkSize + 64L * 1024 * 1024;
+                log.Info("合并前可用空间: " + FormatSize(free) + "，需要 " + FormatSize(need));
+                if (free < need)
+                {
+                    throw new InstallerException(
+                        "磁盘空间不足，无法合并分片：需要约 " + FormatSize(need) +
+                        "，当前可用 " + FormatSize(free) + "。分片已保留，清理磁盘后可重试。");
+                }
+            }
+            catch (InstallerException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Space check is best-effort.
             }
         }
 
@@ -861,9 +1187,16 @@ namespace OfficeInstaller.Core
         private DateTime _lastProgressAt = DateTime.UtcNow;
         private double _speed;
         private DateTime _lastEmit = DateTime.MinValue;
+        private bool _merging;
+        private long _mergeDone;
+        private long _mergeTotal;
+        private long _mergeLastDone;
+        private DateTime _mergeLastAt = DateTime.UtcNow;
+        private double _mergeSpeed;
 
         public string CurrentFile;
         public string Mode;
+        public string Status;
 
         public ProgressState(long total, bool totalKnown, Action<DownloadProgress> callback)
         {
@@ -897,14 +1230,74 @@ namespace OfficeInstaller.Core
 
         public void BeginSegmentedFile(int segmentCount)
         {
+            BeginSegmentedFile(segmentCount, 0);
+        }
+
+        public void BeginSegmentedFile(int segmentCount, long initialBytes)
+        {
             lock (_gate)
             {
                 _segments = new long[Math.Max(1, segmentCount)];
-                _current = 0;
+                _current = Math.Max(0, Math.Min(initialBytes, _total > 0 ? _total : initialBytes));
                 _lastDone = DoneLocked;
                 _lastSpeedAt = DateTime.UtcNow;
                 _lastProgressAt = DateTime.UtcNow;
                 _speed = 0;
+                _merging = false;
+                _mergeDone = 0;
+                _mergeTotal = 0;
+                EmitLocked(true);
+            }
+        }
+
+        /// <summary>Switches the UI to merge mode for the current file.</summary>
+        public void BeginMerge(long alreadyMerged, long totalBytes)
+        {
+            lock (_gate)
+            {
+                _merging = true;
+                _mergeDone = Math.Max(0, alreadyMerged);
+                _mergeTotal = Math.Max(0, totalBytes);
+                _mergeLastDone = _mergeDone;
+                _mergeLastAt = DateTime.UtcNow;
+                _mergeSpeed = 0;
+                _lastProgressAt = DateTime.UtcNow;
+                EmitLocked(true);
+            }
+        }
+
+        public void SetMergeProgress(long mergedBytes)
+        {
+            lock (_gate)
+            {
+                if (!_merging)
+                {
+                    return;
+                }
+                _mergeDone = Math.Max(0, mergedBytes);
+                DateTime now = DateTime.UtcNow;
+                double seconds = (now - _mergeLastAt).TotalSeconds;
+                if (seconds >= 1.0)
+                {
+                    double instant = (_mergeDone - _mergeLastDone) / seconds;
+                    if (instant < 0)
+                    {
+                        instant = 0;
+                    }
+                    _mergeSpeed = _mergeSpeed <= 0 ? instant : _mergeSpeed * 0.7 + instant * 0.3;
+                    _mergeLastDone = _mergeDone;
+                    _mergeLastAt = now;
+                }
+                _lastProgressAt = now;
+                EmitLocked(false);
+            }
+        }
+
+        public void EndMerge()
+        {
+            lock (_gate)
+            {
+                _merging = false;
                 EmitLocked(true);
             }
         }
@@ -947,6 +1340,9 @@ namespace OfficeInstaller.Core
                 _doneFiles += _current;
                 _current = 0;
                 _segments = null;
+                _merging = false;
+                _mergeDone = 0;
+                _mergeTotal = 0;
                 EmitLocked(true);
             }
         }
@@ -971,8 +1367,13 @@ namespace OfficeInstaller.Core
                 string total = _totalKnown
                     ? " / " + C2RDownloader.FormatSize(_total)
                     : string.Empty;
+                string merge = string.Empty;
+                if (_merging && _mergeTotal > 0)
+                {
+                    merge = "，合并 " + (_mergeDone * 100 / _mergeTotal) + "%";
+                }
                 return C2RDownloader.FormatSize((long)speed) + "/s，" +
-                       C2RDownloader.FormatSize(DoneLocked) + total +
+                       C2RDownloader.FormatSize(DoneLocked) + total + merge +
                        (string.IsNullOrEmpty(CurrentFile) ? string.Empty : "，文件: " + CurrentFile) +
                        (string.IsNullOrEmpty(Mode) ? string.Empty : "，" + Mode);
             }
@@ -1017,9 +1418,13 @@ namespace OfficeInstaller.Core
             progress.TotalBytes = _total;
             progress.TotalKnown = _totalKnown;
             progress.BytesDownloaded = DoneLocked;
-            progress.BytesPerSecond = _speed;
+            progress.BytesPerSecond = _merging ? _mergeSpeed : _speed;
             progress.CurrentFile = CurrentFile;
             progress.Mode = Mode;
+            progress.Status = Status;
+            progress.Merging = _merging;
+            progress.MergeBytes = _mergeDone;
+            progress.MergeTotal = _mergeTotal;
             _callback(progress);
         }
     }

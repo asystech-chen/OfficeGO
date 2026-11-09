@@ -51,8 +51,16 @@ namespace OfficeInstaller.Core
             sb.AppendLine("KmsEnabled=" + Bool(cfg.KmsEnabled));
             sb.AppendLine("KmsHost=" + cfg.KmsHost);
             sb.AppendLine("KmsPort=" + cfg.KmsPort);
-            sb.AppendLine("; 产品密钥只用于本次安装，不会写入 INI（避免明文泄露）");
-            sb.AppendLine("ProductKey=");
+            sb.AppendLine("; 勾选保存后，产品密钥以加密形式写入（防明文，仅此而已）");
+            sb.AppendLine("SaveProductKey=" + Bool(cfg.SaveProductKey));
+            if (cfg.SaveProductKey && !string.IsNullOrEmpty(cfg.ActivationProductKey))
+            {
+                sb.AppendLine("ProductKey=" + SecretProtector.Protect(cfg.ActivationProductKey));
+            }
+            else
+            {
+                sb.AppendLine("ProductKey=");
+            }
             sb.AppendLine("FailOnActivationError=" + Bool(cfg.FailOnActivationError));
             sb.AppendLine();
             sb.AppendLine("[auth]");
