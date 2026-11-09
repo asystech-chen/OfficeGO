@@ -490,7 +490,7 @@ namespace OfficeInstaller.Core
                             long written = append ? existing : 0;
                             DateTime lastLog = DateTime.UtcNow;
                             SpeedWatchdog watchdog = watchdogEnabled
-                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds)
+                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, 1)
                                 : null;
 
                             while (true)
@@ -504,7 +504,7 @@ namespace OfficeInstaller.Core
                                 double rate;
                                 if (watchdog != null && watchdog.Add(read, out rate))
                                 {
-                                    throw new StallException(rate);
+                                    throw new StallException(rate, watchdog.LastThreshold);
                                 }
                                 output.Write(buffer, 0, read);
                                 written += read;
@@ -556,7 +556,8 @@ namespace OfficeInstaller.Core
                         : "速度异常，正在重连（" + stallReconnects + "/" + MaxStallReconnects + "）";
                     state.Emit(true);
                     log.Warn("链路低速，重连（" + stallReconnects + "）：" + file.RelativePath +
-                             "，" + FormatSize((long)ex.BytesPerSecond) + "/s");
+                             "，" + FormatSize((long)ex.BytesPerSecond) + "/s（阈值 " +
+                             FormatSize(ex.Threshold) + "/s）");
                     CancelableSleep(2000, token);
                     continue;
                 }
@@ -605,23 +606,27 @@ namespace OfficeInstaller.Core
         {
             private readonly long _minBytesPerSecond;
             private readonly int _windowSeconds;
+            private readonly ProgressState _state;
+            private readonly int _workers;
             private DateTime _windowStart = DateTime.UtcNow;
             private long _windowBytes;
             private int _slowWindows;
 
-            public SpeedWatchdog(long minBytesPerSecond, int windowSeconds)
+            /// <summary>Threshold used by the most recent evaluation.</summary>
+            public long LastThreshold { get; private set; }
+
+            public SpeedWatchdog(
+                long minBytesPerSecond, int windowSeconds, ProgressState state, int workers)
             {
                 _minBytesPerSecond = minBytesPerSecond;
                 _windowSeconds = Math.Max(5, windowSeconds);
+                _state = state;
+                _workers = Math.Max(1, workers);
             }
 
             public bool Add(int bytes, out double rate)
             {
                 rate = 0;
-                if (_minBytesPerSecond <= 0)
-                {
-                    return false;
-                }
                 _windowBytes += bytes;
                 DateTime now = DateTime.UtcNow;
                 double seconds = (now - _windowStart).TotalSeconds;
@@ -632,7 +637,23 @@ namespace OfficeInstaller.Core
                 rate = _windowBytes / seconds;
                 _windowStart = now;
                 _windowBytes = 0;
-                if (rate >= _minBytesPerSecond)
+
+                // Relative rule: a thread that falls below one third of its
+                // fair share of the best aggregate speed is treated as stalled,
+                // even when the absolute floor is disabled.
+                long threshold = _minBytesPerSecond;
+                if (_state != null)
+                {
+                    long share = _state.PeakShare(_workers);
+                    long relative = share / 3;
+                    if (relative > threshold)
+                    {
+                        threshold = relative;
+                    }
+                }
+                LastThreshold = threshold;
+
+                if (threshold <= 0 || rate >= threshold)
                 {
                     _slowWindows = 0;
                     return false;
@@ -645,11 +666,13 @@ namespace OfficeInstaller.Core
         private sealed class StallException : IOException
         {
             public readonly double BytesPerSecond;
+            public readonly long Threshold;
 
-            public StallException(double bytesPerSecond)
+            public StallException(double bytesPerSecond, long threshold)
                 : base("下载速度异常: " + FormatSize((long)bytesPerSecond) + "/s")
             {
                 BytesPerSecond = bytesPerSecond;
+                Threshold = threshold;
             }
         }
 
@@ -741,7 +764,7 @@ namespace OfficeInstaller.Core
                             long end = Math.Min(size - 1, start + chunkSize - 1);
                             parts[index] = PartPath(target, chunkSize, index);
                             DownloadSegment(file, start, end, parts[index], index, log, state, writeGate, token,
-                                minSpeedKBps, stallSeconds);
+                                minSpeedKBps, stallSeconds, workers);
                         }
                     }, TaskCreationOptions.LongRunning);
                 }
@@ -825,7 +848,7 @@ namespace OfficeInstaller.Core
         private static void DownloadSegment(
             C2RFile file, long start, long end, string partPath,
             int index, Logger log, ProgressState state, System.Threading.SemaphoreSlim writeGate,
-            CancellationToken token, int minSpeedKBps, int stallSeconds)
+            CancellationToken token, int minSpeedKBps, int stallSeconds, int workerCount)
         {
             long segmentLength = end - start + 1;
             DateTime started = DateTime.UtcNow;
@@ -886,7 +909,7 @@ namespace OfficeInstaller.Core
                             long written = existing;
                             state.SetSegment(index, written);
                             SpeedWatchdog watchdog = watchdogEnabled
-                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds)
+                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, workerCount)
                                 : null;
 
                             while (true)
@@ -902,7 +925,7 @@ namespace OfficeInstaller.Core
                                 double rate;
                                 if (watchdog != null && watchdog.Add(read, out rate))
                                 {
-                                    throw new StallException(rate);
+                                    throw new StallException(rate, watchdog.LastThreshold);
                                 }
                                 if (writeGate != null)
                                 {
@@ -956,7 +979,8 @@ namespace OfficeInstaller.Core
                         : "速度异常，正在重连（" + stallReconnects + "/" + MaxStallReconnects + "）";
                     state.Emit(true);
                     log.Warn("链路低速，重连（" + stallReconnects + "）: " + file.RelativePath +
-                              "#" + index + "，" + FormatSize((long)ex.BytesPerSecond) + "/s");
+                              "#" + index + "，" + FormatSize((long)ex.BytesPerSecond) + "/s（阈值 " +
+                              FormatSize(ex.Threshold) + "/s）");
                     CancelableSleep(2000, token);
                     continue;
                 }
@@ -1186,6 +1210,7 @@ namespace OfficeInstaller.Core
         private DateTime _lastSpeedAt = DateTime.UtcNow;
         private DateTime _lastProgressAt = DateTime.UtcNow;
         private double _speed;
+        private double _peakSpeed;
         private DateTime _lastEmit = DateTime.MinValue;
         private bool _merging;
         private long _mergeDone;
@@ -1355,6 +1380,19 @@ namespace OfficeInstaller.Core
             }
         }
 
+        /// <summary>
+        /// Average per-thread share of the best aggregate speed seen so far.
+        /// Used by the stall watchdog to reconnect a thread when it falls
+        /// below a third of what the link has already proven it can do.
+        /// </summary>
+        public long PeakShare(int workers)
+        {
+            lock (_gate)
+            {
+                return (long)(_peakSpeed / Math.Max(1, workers));
+            }
+        }
+
         public string Describe()
         {
             lock (_gate)
@@ -1394,6 +1432,10 @@ namespace OfficeInstaller.Core
                 // Exponential smoothing keeps the number readable when several
                 // segment streams burst at different times.
                 _speed = _speed <= 0 ? instant : _speed * 0.7 + instant * 0.3;
+                if (_speed > _peakSpeed)
+                {
+                    _peakSpeed = _speed;
+                }
 
                 _lastDone = DoneLocked;
                 _lastSpeedAt = now;
