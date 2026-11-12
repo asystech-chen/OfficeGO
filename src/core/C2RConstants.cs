@@ -9,6 +9,10 @@ namespace OfficeInstaller.Core
         public const string CdnBase = "http://officecdn.microsoft.com/db";
         public const string VersionApi = "https://mrodevicemgr.officeapps.live.com/mrodevicemgrsvc/api/v2/C2RReleaseData";
 
+        /// <summary>User-Agent for C2R requests; follows the assembly version.</summary>
+        public static readonly string UserAgent =
+            "OfficeGO/" + typeof(C2RConstants).Assembly.GetName().Version.ToString(3);
+
         // Canonical channel name -> audience FFN (channel GUID).
         private static readonly Dictionary<string, string> Channels =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

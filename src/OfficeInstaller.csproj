@@ -15,7 +15,7 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AppConfig></AppConfig>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.6.0</Version>
+    <Version>0.6.1</Version>
     <Company>ASYS科技</Company>
     <Product>OfficeGO</Product>
     <Description>Office Click-to-Run 安装器</Description>

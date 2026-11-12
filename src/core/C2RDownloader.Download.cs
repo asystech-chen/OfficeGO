@@ -152,7 +152,7 @@ namespace OfficeInstaller.Core
                     // and curl demonstrably downloads the same CDN file flat out.
                     HttpWebRequest request = (HttpWebRequest)WebRequest.Create(file.Url);
                     request.Method = "GET";
-                    request.UserAgent = "OfficeGO/0.4";
+                    request.UserAgent = C2RConstants.UserAgent;
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 120000;
                     request.KeepAlive = attempt == 1 && stallReconnects == 0;

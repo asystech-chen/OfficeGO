@@ -19,7 +19,7 @@ namespace OfficeInstaller.Core
 
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
             request.Method = "GET";
-            request.UserAgent = "OfficeGO/0.4";
+            request.UserAgent = C2RConstants.UserAgent;
             request.Timeout = Math.Max(1, timeoutSeconds <= 0 ? 30 : timeoutSeconds) * 1000;
             request.ReadWriteTimeout = 30000;
 

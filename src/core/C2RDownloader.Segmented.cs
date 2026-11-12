@@ -222,7 +222,7 @@ namespace OfficeInstaller.Core
                     HttpWebRequest request = (HttpWebRequest)WebRequest.Create(file.Url);
                     request.Method = "GET";
                     request.AddRange(from, end);
-                    request.UserAgent = "OfficeGO/0.4";
+                    request.UserAgent = C2RConstants.UserAgent;
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 60000;
                     request.ServicePoint.ConnectionLimit = 32;

@@ -227,7 +227,7 @@ namespace OfficeInstaller.Core
             using (HttpClient headClient = new HttpClient())
             {
                 headClient.Timeout = TimeSpan.FromSeconds(60);
-                headClient.DefaultRequestHeaders.UserAgent.ParseAdd("OfficeGO/0.4");
+                headClient.DefaultRequestHeaders.UserAgent.ParseAdd(C2RConstants.UserAgent);
                 total = Preflight(headClient, files, root, log, out known, token);
             }
 
