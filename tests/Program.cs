@@ -330,13 +330,14 @@ namespace OfficeInstaller.Tests
                 WriteIni(
                     "[office]\nProduct=ProPlus2024Volume\nChannel=PerpetualVL2024\n" +
                     "InstallVisio=True\nVisioEdition=Std\n[source]\nDownloadMode=DownloadOnly\n" +
+                    "Threads=3\nMinSpeedKBps=512\nStallSeconds=15\nSourcePath=D:\\OfficeSource\n" +
                     "[activate]\nKmsEnabled=True\nKmsHost=kms.local\nKmsPort=1688\n"),
                 new CommandLine());
 
-            cfg.Threads = 3;
-            cfg.MinSpeedKBps = 512;
-            cfg.StallSeconds = 15;
-            cfg.SourcePath = "D:\\OfficeSource";
+            Equal(3, cfg.Threads);
+            Equal(512, cfg.MinSpeedKBps);
+            Equal(15, cfg.StallSeconds);
+            Equal("D:\\OfficeSource", cfg.SourcePath);
 
             string path = Path.Combine(NewTempDir(), "generated.ini");
             File.WriteAllText(path, IniWriter.Build(cfg));
