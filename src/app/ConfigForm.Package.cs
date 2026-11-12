@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.ExceptionServices;
@@ -74,14 +73,9 @@ namespace OfficeInstaller
                 }
                 UpdatePackageState();
 
-                DialogResult open = MessageBox.Show(this,
-                    "离线包已下载完成。\r\n\r\n目录：" + root +
-                    "\r\n\r\n整个文件夹可直接拷贝到其他电脑离线安装。是否打开文件夹？",
-                    "预下载完成", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                if (open == DialogResult.Yes)
-                {
-                    OpenFolder(root);
-                }
+                MessageBox.Show(this,
+                    "下载完成。\r\n\r\n保存位置：" + root,
+                    "预下载完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (OperationCanceledException)
             {
@@ -267,20 +261,6 @@ namespace OfficeInstaller
 
             _versionStatus.Text = prefix + _packageVersion;
             _versionStatus.ForeColor = Color.ForestGreen;
-        }
-
-        private static void OpenFolder(string path)
-        {
-            try
-            {
-                ProcessStartInfo info = new ProcessStartInfo("explorer.exe", "\"" + path + "\"");
-                info.UseShellExecute = true;
-                Process.Start(info);
-            }
-            catch
-            {
-                // Opening Explorer is best-effort.
-            }
         }
 
         /// <summary>
