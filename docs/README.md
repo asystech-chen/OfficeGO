@@ -1,6 +1,6 @@
 # OfficeGO 使用说明
 
-Office Click-to-Run 安装器。离线优先、在线兜底、TOTP 可选（默认关闭）、KMS 可选。
+Office Click-to-Run 安装器。离线优先、在线兜底、KMS 可选。
 
 - 不使用 Microsoft ODT 的 `setup.exe`
 - 直接调用 Office 自带的 `OfficeClickToRun.exe`
@@ -27,7 +27,7 @@ Office Click-to-Run 安装器。离线优先、在线兜底、TOTP 可选（默�
 ## 2. 快速开始
 
 ```cmd
-OfficeGO.exe --dry-run     先看决策，不鉴权、不下载、不安装
+OfficeGO.exe --dry-run     先看决策，不下载、不安装
 OfficeGO.exe               正式安装
 ```
 
@@ -146,11 +146,6 @@ ProductKey=
 SaveProductKey=False
 FailOnActivationError=False
 
-[auth]
-Enabled=False
-ServerUrl=https://security.asystech.cn
-TOTPRetries=3
-
 [ui]
 Progress=True
 ```
@@ -259,25 +254,24 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 ```text
 1. 解析命令行与 INI
 2. 非管理员 -> runas 重启自身（UAC），保留工作目录
-3. 可选：TOTP 验证（默认关闭；`[auth] Enabled=True` 时弹出验证码窗口）
-4. 扫描离线包
-5. 决定版本（见下表）
-6. 决定来源：
+3. 扫描离线包
+4. 决定版本（见下表）
+5. 决定来源：
    - 有匹配的完整离线包 -> 离线安装（不受 DownloadMode 影响；只有 `Prefer=Online` 会忽略它）
    - 无离线包 + Auto -> 只下载 C2R 引导，启动 OfficeClickToRun 由 CDN 完成安装
    - 无离线包 + DownloadThenInstall -> 下载完整包（显示进度）后安装
    - 无离线包 + DownloadOnly -> 下载完整包（显示进度）后退出
    - 需要重新下载时，删掉包里的 `Office` 目录即可
-7. 解压 i*.cab 到 %CommonProgramFiles%\Microsoft Shared\ClickToRun
-8. 隐藏运行 OfficeClickToRun.exe：
+6. 解压 i*.cab 到 %CommonProgramFiles%\Microsoft Shared\ClickToRun
+7. 隐藏运行 OfficeClickToRun.exe：
    - 离线/完整包：mediatype.16=<Local/DVD/UNC> baseurl.16="<源目录>"
    - 在线流式：mediatype.16=CDN sourcetype.16=CDN，baseurl.16 与 cdnbaseurl.16 都指向 CDN
    共同参数：deliverymechanism=<通道GUID> platform=x64 culture=zh-CN
    version.16=<版本> productstoadd="<产品>.16_<语言>_x-none"
    displaylevel=True acceptalleulas.16=True（ShowOfficeUI=False 时改为 False）
-9. 校验 %ProgramFiles%\Microsoft Office\root\Office16
-10. 可选：检测到 LTSC 时用 OSPP 做 KMS 激活
-11. 写日志（仅 --log 时）并退出
+8. 校验 %ProgramFiles%\Microsoft Office\root\Office16
+9. 可选：检测到 LTSC 时用 OSPP 做 KMS 激活
+10. 写日志（仅 --log 时）并退出
 ```
 
 补充：
@@ -381,7 +375,6 @@ OSPP.VBS /dstatus          复核
 | 0 | 成功 |
 | 1 | 未处理异常 |
 | 2 | 配置错误 |
-| 3 | 鉴权失败 / 取消 |
 | 4 | 版本解析失败 |
 | 5 | 下载失败 / 缺少离线包 |
 | 6 | 安装或激活失败 |
@@ -599,8 +592,6 @@ OSPP.VBS /dstatus          复核
 | `Platform` | `Win10Or11` / `Win7` |
 | `Version` | 空（自动获取并写入），或 `16.0.xxxxx.yyyyy`（手动固定） |
 | `KmsPort` | 1–65535（越界回退 1688） |
-| `TOTPRetries` | ≥ 1 的整数 |
-| `Enabled`（auth） | 布尔值；默认 False（暂时关闭 TOTP） |
 | `Progress`（ui） | 布尔值；默认 True，下载时显示进度窗 |
 | `--log-level` | `Debug` / `Info` / `Warn`（`Warning`） / `Error` |
 

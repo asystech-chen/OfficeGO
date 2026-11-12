@@ -54,9 +54,6 @@ namespace OfficeInstaller.Core
         public bool SaveProductKey = false;
         public bool FailOnActivationError = false;
 
-        public string ServerUrl = "https://security.asystech.cn";
-        public int TOTPRetries = 3;
-        public bool AuthEnabled = false;
         public bool ShowProgress = true;
 
         public string IniPath = string.Empty;
@@ -144,9 +141,6 @@ namespace OfficeInstaller.Core
                     !string.IsNullOrEmpty(storedKey));
                 cfg.FailOnActivationError = ini.GetBool("activate", "FailOnActivationError", false);
 
-                cfg.ServerUrl = ini.Get("auth", "ServerUrl", cfg.ServerUrl).Trim();
-                cfg.TOTPRetries = ini.GetInt("auth", "TOTPRetries", 3);
-                cfg.AuthEnabled = ini.GetBool("auth", "Enabled", false);
                 cfg.ShowProgress = ini.GetBool("ui", "Progress", true);
             }
 
@@ -402,11 +396,6 @@ namespace OfficeInstaller.Core
             {
                 Warn("同时启用了仅离线和下载模式，按仅离线处理");
                 DownloadMode = "Auto";
-            }
-
-            if (TOTPRetries < 1)
-            {
-                TOTPRetries = 1;
             }
 
             if (Threads < 1)

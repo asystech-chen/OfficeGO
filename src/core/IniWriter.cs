@@ -63,11 +63,6 @@ namespace OfficeInstaller.Core
             }
             sb.AppendLine("FailOnActivationError=" + Bool(cfg.FailOnActivationError));
             sb.AppendLine();
-            sb.AppendLine("[auth]");
-            sb.AppendLine("Enabled=" + Bool(cfg.AuthEnabled));
-            sb.AppendLine("ServerUrl=" + cfg.ServerUrl);
-            sb.AppendLine("TOTPRetries=" + cfg.TOTPRetries);
-            sb.AppendLine();
             sb.AppendLine("[ui]");
             sb.AppendLine("Progress=" + Bool(cfg.ShowProgress));
 

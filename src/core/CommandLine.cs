@@ -133,7 +133,7 @@ namespace OfficeInstaller.Core
                     "  --ini <路径>        指定 INI（默认: exe 目录 > 当前目录 > ProgramData）\r\n" +
                     "  --log [路径]        启用日志（默认 %ProgramData%\\OfficeGO\\logs）\r\n" +
                     "  --log-level <级别>  Debug | Info | Warn | Error（默认 Info）\r\n" +
-                    "  --dry-run           只解析配置并打印决策，不鉴权、不下载、不安装\r\n" +
+                    "  --dry-run           只解析配置并打印决策，不下载、不安装\r\n" +
                     "  --config            强制打开配置窗口\r\n" +
                     "  --no-config-ui      不弹出配置窗口（INI 缺失或有问题时用默认值）\r\n" +
                     "  --offline-only      只使用离线包，找不到就退出\r\n" +
@@ -142,7 +142,7 @@ namespace OfficeInstaller.Core
                     "  --download-only     仅下载到缓存，不安装\r\n" +
                     "  --help              显示帮助\r\n" +
                     "\r\n" +
-                    "退出码: 0 成功 / 2 配置错误 / 3 鉴权失败 / 4 版本解析失败\r\n" +
+                    "退出码: 0 成功 / 2 配置错误 / 4 版本解析失败\r\n" +
                     "        5 下载失败 / 6 安装失败 / 7 需要管理员权限\r\n" +
                     "\r\n" +
                     "ASYS科技\r\n" +

@@ -120,19 +120,6 @@ namespace OfficeInstaller
                     return 0;
                 }
 
-                if (cfg.AuthEnabled)
-                {
-                    if (!Authenticate(cfg, log))
-                    {
-                        log.Error("鉴权失败");
-                        return 3;
-                    }
-                }
-                else
-                {
-                    log.Info("TOTP 验证已暂时禁用");
-                }
-
                 List<C2RSource> sources = SourceScanner.Scan(cfg, log);
 
                 string version;
@@ -437,13 +424,6 @@ namespace OfficeInstaller
             }
         }
 
-        private static bool Authenticate(InstallConfig cfg, Logger log)        {
-            using (AuthForm form = new AuthForm(cfg.ServerUrl, cfg.TOTPRetries, log))
-            {
-                return form.ShowDialog() == DialogResult.OK;
-            }
-        }
-
         private static void ReportError(string message)
         {
             try
@@ -563,7 +543,6 @@ namespace OfficeInstaller
             Console.WriteLine("排除组件 : " + string.Join(", ", cfg.ExcludedApps.ToArray()));
             Console.WriteLine("策略     : " + cfg.Prefer + (cfg.OfflineOnly ? " (仅离线)" : ""));
             Console.WriteLine("下载模式 : " + cfg.DownloadMode);
-            Console.WriteLine("TOTP     : " + (cfg.AuthEnabled ? "启用" : "禁用"));
             Console.WriteLine("下载目录 : " + cfg.ResolveDownloadRoot());
             Console.WriteLine();
 

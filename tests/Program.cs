@@ -256,7 +256,6 @@ namespace OfficeInstaller.Tests
         private static void TestDownloadRoot()
         {
             InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
-            True(!cfg.AuthEnabled, "TOTP 应默认关闭");
             True(cfg.ShowProgress, "进度条应默认开启");
 
             string dir = NewTempDir();
