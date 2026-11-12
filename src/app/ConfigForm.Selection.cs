@@ -1,0 +1,646 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using OfficeInstaller.Core;
+
+namespace OfficeInstaller
+{
+    public sealed partial class ConfigForm
+    {
+        private void FillChannelItems(string preferred)
+        {
+            // Only the Current channel publishes a Windows 7 build; the
+            // perpetual channels would resolve to an incompatible build.
+            _channel.Items.Clear();
+            _channel.Items.Add(new Choice("当前通道（推荐）", "Current"));
+            if (SelectedPlatform() != PlatformCatalog.PlatformWin7)
+            {
+                _channel.Items.Add(new Choice("企业月度通道", "MonthlyEnterprise"));
+                _channel.Items.Add(new Choice("半年企业版通道", "SemiAnnual"));
+                _channel.Items.Add(new Choice("半年预览通道", "SemiAnnualPreview"));
+                _channel.Items.Add(new Choice("月度预览通道", "MonthlyPreview"));
+                _channel.Items.Add(new Choice("Beta 预览通道", "Beta"));
+                _channel.Items.Add(new Choice("LTSC 2024 批量通道", "PerpetualVL2024"));
+                _channel.Items.Add(new Choice("LTSC 2021 批量通道", "PerpetualVL2021"));
+                _channel.Items.Add(new Choice("LTSC 2019 批量通道", "PerpetualVL2019"));
+            }
+            SelectChoice(_channel, preferred, "Current");
+        }
+
+        private void RebuildChannelItems()
+        {
+            _filtering = true;
+            try
+            {
+                FillChannelItems(ChoiceValue(_channel, "Current"));
+            }
+            finally
+            {
+                _filtering = false;
+            }
+        }
+
+        /// <summary>
+        /// Keeps the display language checked in the additional-language list.
+        /// Other languages stay fully user-controlled.
+        /// </summary>
+        private void SyncExtraLanguageLock()
+        {
+            LanguageEntry primary = _language.SelectedItem as LanguageEntry;
+            if (primary == null)
+            {
+                return;
+            }
+
+            _updatingLanguages = true;
+            try
+            {
+                for (int i = 0; i < _extraLanguages.Items.Count; i++)
+                {
+                    LanguageEntry entry = _extraLanguages.Items[i] as LanguageEntry;
+                    if (entry == null)
+                    {
+                        continue;
+                    }
+                    if (string.Equals(entry.Code, primary.Code, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _extraLanguages.SetItemChecked(i, true);
+                    }
+                    else if (_lastPrimaryLanguage != null &&
+                             string.Equals(entry.Code, _lastPrimaryLanguage, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // The previous display language becomes an ordinary extra.
+                        _extraLanguages.SetItemChecked(i, false);
+                    }
+                }
+            }
+            finally
+            {
+                _updatingLanguages = false;
+            }
+
+            _lastPrimaryLanguage = primary.Code;
+        }
+
+        private void FillArchItems(string preferred)
+        {
+            string current = preferred;
+            if (string.IsNullOrWhiteSpace(current))
+            {
+                current = PlatformCatalog.DetectArch();
+            }
+
+            _arch.Items.Clear();
+            _arch.Items.Add(new Choice("x64（64 位）", "x64"));
+            _arch.Items.Add(new Choice("x86（32 位）", "x86"));
+            if (SelectedPlatform() != PlatformCatalog.PlatformWin7)
+            {
+                _arch.Items.Add(new Choice("arm64（模拟运行 x64）", "arm64"));
+            }
+            _arch.Items.Add(new Choice("x86 + x64（通用包）", "both"));
+            SelectChoice(_arch, current, PlatformCatalog.DetectArch());
+        }
+
+        private void FillTypeItems(string preferred)
+        {
+            string kind = SelectedKind();
+            List<string> types = new List<string>();
+            if (kind == "Single")
+            {
+                foreach (string year in ProductCatalog.SingleYears)
+                {
+                    string type = ProductCatalog.TypeForYear(year);
+                    if (PlatformCatalog.SupportsType(SelectedPlatform(), type))
+                    {
+                        types.Add(type);
+                    }
+                }
+            }
+            else
+            {
+                types.AddRange(PlatformCatalog.AvailableTypes(SelectedPlatform()));
+            }
+
+            string target = preferred;
+            if (kind == "Single")
+            {
+                if (string.IsNullOrEmpty(target) || !Contains(types.ToArray(), target))
+                {
+                    target = types.Count > 0 ? types[0] : null;
+                }
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(target) || string.Equals(target, CustomType, StringComparison.Ordinal))
+                {
+                    target = CustomType;
+                }
+                else if (!Contains(types.ToArray(), target))
+                {
+                    // The product exists, but this platform does not support its type.
+                    target = CustomType;
+                }
+            }
+
+            _type.Items.Clear();
+            foreach (string type in types)
+            {
+                _type.Items.Add(type);
+            }
+            if (kind != "Single")
+            {
+                _type.Items.Add(CustomType);
+            }
+            if (!string.IsNullOrEmpty(target))
+            {
+                _type.SelectedItem = target;
+            }
+        }
+
+        private void RebuildArchItems()
+        {
+            _filtering = true;
+            try
+            {
+                string current = ChoiceValue(_arch, PlatformCatalog.DetectArch());
+                FillArchItems(current);
+            }
+            finally
+            {
+                _filtering = false;
+            }
+        }
+
+        private void RebuildTypeItems()
+        {
+            _filtering = true;
+            try
+            {
+                string current = SelectedType();
+                string preferred = current;
+                if (SelectedKind() == "Single")
+                {
+                    bool valid = false;
+                    foreach (string year in ProductCatalog.SingleYears)
+                    {
+                        string type = ProductCatalog.TypeForYear(year);
+                        if (PlatformCatalog.SupportsType(SelectedPlatform(), type) &&
+                            string.Equals(type, current, StringComparison.OrdinalIgnoreCase))
+                        {
+                            valid = true;
+                            break;
+                        }
+                    }
+                    if (!valid)
+                    {
+                        preferred = string.Empty;
+                    }
+                }
+                else if (string.Equals(current, CustomType, StringComparison.Ordinal))
+                {
+                    preferred = CustomType;
+                }
+                else if (!PlatformCatalog.SupportsType(SelectedPlatform(), current))
+                {
+                    preferred = ProductCatalog.TypeOf(CurrentProductId());
+                }
+                FillTypeItems(preferred);
+            }
+            finally
+            {
+                _filtering = false;
+            }
+        }
+
+        private void InitializeProductSelection()
+        {
+            _filtering = true;
+            try
+            {
+                SelectChoice(_platform, _source.Platform, PlatformCatalog.DetectedPlatformName());
+                FillArchItems(_source.Arch);
+                SelectChoice(_kind, ProductCatalog.IsSingle(_source.Product) ? "Single" : "Suite", "Suite");
+                FillTypeItems(ProductCatalog.TypeOf(_source.Product) ?? CustomType);
+                RebuildProductItems(_source.Product);
+            }
+            finally
+            {
+                _filtering = false;
+            }
+
+            // Correct channels that came from the old type-based logic, but keep
+            // deliberate choices such as Beta/SemiAnnual for Microsoft 365.
+            string aligned = AlignChannel(ChoiceValue(_channel, "Current"), CurrentProductId());
+            SelectChoice(_channel, aligned, "Current");
+
+            RebuildComponents(_source.ExcludedApps);
+            if (ProductCatalog.IsSingle(_source.Product) && _source.SingleApps.Count > 0)
+            {
+                ForceComponents(_source.SingleApps.ToArray());
+            }
+            UpdateAddonRows();
+            UpdateVersionDefault(false);
+        }
+
+        private static string AlignChannel(string current, string productId)
+        {
+            string recommended = ProductCatalog.RecommendedChannel(productId);
+            bool currentPerpetual = !string.IsNullOrEmpty(current) &&
+                current.StartsWith("PerpetualVL", StringComparison.OrdinalIgnoreCase);
+            bool recommendedPerpetual = recommended.StartsWith("PerpetualVL", StringComparison.OrdinalIgnoreCase);
+            if (currentPerpetual || recommendedPerpetual)
+            {
+                return recommended;
+            }
+            return current;
+        }
+
+        private void WireSelectionEvents()
+        {
+            _platform.SelectedIndexChanged += delegate
+            {
+                if (_filtering)
+                {
+                    return;
+                }
+                RebuildArchItems();
+                RebuildChannelItems();
+                RebuildTypeItems();
+                RebuildProductItems(CurrentProductId());
+                // A downloaded package pins channel and version. Only moving to
+                // Windows 7 invalidates it (different frozen build and channel).
+                bool keepPackage = !string.IsNullOrEmpty(_packageVersion) &&
+                                   SelectedPlatform() != PlatformCatalog.PlatformWin7;
+                if (!keepPackage)
+                {
+                    ApplyRecommendedChannel();
+                }
+                RebuildComponents(_source.ExcludedApps);
+                UpdateAddonRows();
+                if (!keepPackage)
+                {
+                    UpdateVersionDefault(true);
+                }
+                UpdatePackageState();
+                StartPackageScan();
+            };
+
+            _type.SelectedIndexChanged += delegate
+            {
+                if (_filtering)
+                {
+                    return;
+                }
+                RebuildProductItems(string.Empty);
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    ApplyRecommendedChannel();
+                }
+                RebuildComponents(_source.ExcludedApps);
+                UpdateAddonRows();
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    // Changing the type also changes the channel, so a version
+                    // pinned for the old channel no longer applies.
+                    UpdateVersionDefault(true);
+                }
+                else
+                {
+                    UpdatePackageState();
+                }
+            };
+
+            _product.SelectedIndexChanged += delegate
+            {
+                if (_filtering)
+                {
+                    return;
+                }
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    ApplyRecommendedChannel();
+                }
+                RebuildComponents(_source.ExcludedApps);
+                UpdateAddonRows();
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    UpdateVersionDefault(true);
+                }
+                else
+                {
+                    UpdatePackageState();
+                }
+            };
+
+            _product.Validated += delegate
+            {
+                if (!_filtering)
+                {
+                    RebuildComponents(_source.ExcludedApps);
+                    UpdateAddonRows();
+                }
+            };
+
+            _channel.SelectedIndexChanged += delegate
+            {
+                if (!_filtering)
+                {
+                    UpdateVersionDefault(true);
+                }
+            };
+
+            _arch.SelectedIndexChanged += delegate
+            {
+                if (!_filtering)
+                {
+                    UpdateVersionDefault();
+                }
+            };
+
+            _kind.SelectedIndexChanged += delegate
+            {
+                if (_filtering)
+                {
+                    return;
+                }
+                RebuildChannelItems();
+                RebuildTypeItems();
+                RebuildProductItems(string.Empty);
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    ApplyRecommendedChannel();
+                }
+                RebuildComponents(_source.ExcludedApps);
+                UpdateAddonRows();
+                if (string.IsNullOrEmpty(_packageVersion))
+                {
+                    UpdateVersionDefault(true);
+                }
+                else
+                {
+                    UpdatePackageState();
+                }
+            };
+
+            // The downloaded package is tied to arch, channel and languages.
+            // Any change makes the existing package incomplete for the new
+            // selection, so keep the status line honest.
+            _arch.SelectedIndexChanged += delegate { if (!_filtering) UpdatePackageState(); };
+            _arch.SelectedIndexChanged += delegate { if (!_filtering) StartPackageScan(); };
+            _channel.SelectedIndexChanged += delegate { if (!_filtering) UpdatePackageState(); };
+            _language.SelectedIndexChanged += delegate { if (!_filtering) UpdatePackageState(); };
+            _language.SelectedIndexChanged += delegate { if (!_filtering) StartPackageScan(); };
+            _extraLanguages.ItemCheck += delegate
+            {
+                try
+                {
+                    BeginInvoke(new Action(UpdatePackageState));
+                    BeginInvoke(new Action(StartPackageScan));
+                }
+                catch (InvalidOperationException)
+                {
+                    // Form is closing.
+                }
+            };
+        }
+
+        private string SelectedKind()
+        {
+            return ChoiceValue(_kind, "Suite");
+        }
+
+        private string SelectedPlatform()
+        {
+            return PlatformCatalog.NormalizePlatform(ChoiceValue(_platform, PlatformCatalog.DetectedPlatformName()));
+        }
+
+        private string SelectedType()
+        {
+            string type = _type.SelectedItem as string;
+            return string.IsNullOrEmpty(type) ? CustomType : type;
+        }
+
+        private string CurrentProductId()
+        {
+            ProductEntry entry = _product.SelectedItem as ProductEntry;
+            if (entry != null)
+            {
+                return entry.Id;
+            }
+            return ProductCatalog.ParseId(_product.Text);
+        }
+
+        private void RebuildProductItems(string preferredId)
+        {
+            string type = SelectedType();
+            string kind = SelectedKind();
+            if (kind == "Suite" && string.Equals(type, CustomType, StringComparison.Ordinal))
+            {
+                _typeProducts = new List<ProductEntry>();
+                ResetProducts();
+                _product.Text = preferredId ?? string.Empty;
+                return;
+            }
+
+            List<ProductEntry> matching = new List<ProductEntry>();
+            foreach (ProductEntry entry in ProductCatalog.ByType(type))
+            {
+                if (kind == "Single")
+                {
+                    if (entry.IsSingle)
+                    {
+                        matching.Add(entry);
+                    }
+                }
+                else if (!entry.IsSingle && !entry.IsIndividualSku)
+                {
+                    matching.Add(entry);
+                }
+            }
+            _typeProducts = matching;
+            ResetProducts();
+
+            ProductEntry match = FindIn(_typeProducts, preferredId);
+            if (match != null)
+            {
+                _product.SelectedItem = match;
+            }
+            else if (_typeProducts.Count > 0)
+            {
+                _product.SelectedItem = _typeProducts[0];
+            }
+        }
+
+        private static ProductEntry FindIn(List<ProductEntry> entries, string id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return null;
+            }
+            foreach (ProductEntry entry in entries)
+            {
+                if (string.Equals(entry.Id, id.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry;
+                }
+            }
+            return null;
+        }
+
+        private static bool Contains(string[] values, string value)
+        {
+            foreach (string item in values)
+            {
+                if (string.Equals(item, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Retail and Microsoft 365 SKUs are delivered on Current; only volume
+        /// (LTSC) SKUs use the matching perpetual channel.
+        /// </summary>
+        private void ApplyRecommendedChannel()
+        {
+            string productId = CurrentProductId();
+            if (string.IsNullOrWhiteSpace(productId))
+            {
+                return;
+            }
+            SelectChoice(_channel, ProductCatalog.RecommendedChannel(productId),
+                ChoiceValue(_channel, "Current"));
+        }
+
+        private void UpdateAddonRows()
+        {
+            string type = SelectedType();
+            string productId = CurrentProductId();
+
+            bool microsoft365 = string.Equals(type, ProductCatalog.TypeMicrosoft365, StringComparison.OrdinalIgnoreCase);
+            bool mondo = string.Equals(type, ProductCatalog.TypeMondo, StringComparison.OrdinalIgnoreCase);
+            bool available = !microsoft365 && !mondo;
+
+            bool visio = available && !StartsWith(productId, "visio");
+            bool project = available && !StartsWith(productId, "project");
+
+            _visioAvailable = visio;
+            _projectAvailable = project;
+            SetRowVisible(_visioRow, visio);
+            SetRowVisible(_projectRow, project);
+
+            if (!visio)
+            {
+                _visio.Checked = false;
+            }
+            if (!project)
+            {
+                _project.Checked = false;
+            }
+
+            string year = ProductCatalog.AddonYear(productId) ?? "2016";
+            _visio.Text = "同时安装 Visio " + year;
+            _project.Text = "同时安装 Project " + year;
+
+            ScheduleFitWindow();
+        }
+
+        private void ScheduleFitWindow()
+        {
+            if (!IsHandleCreated)
+            {
+                FitWindow();
+                return;
+            }
+            BeginInvoke(new Action(FitWindow));
+        }
+
+        /// <summary>Grows the dialog to fit its rows, capped by the screen.</summary>
+        private void FitWindow()
+        {
+            if (_table == null || _table.IsDisposed ||
+                WindowState == FormWindowState.Maximized)
+            {
+                return;
+            }
+
+            int width = ClientSize.Width;
+            int content = _table.GetPreferredSize(new Size(width, 0)).Height;
+            int desired = content + 52 + (_quickBar == null ? 0 : _quickBar.Height);
+            int max;
+            try
+            {
+                max = Screen.FromControl(this).WorkingArea.Height - 40;
+            }
+            catch
+            {
+                max = 900;
+            }
+            int height = Math.Max(320, Math.Min(desired, max));
+
+            if (ClientSize.Height != height)
+            {
+                ClientSize = new Size(width, height);
+            }
+        }
+
+        private static bool StartsWith(string value, string prefix)
+        {
+            return !string.IsNullOrEmpty(value) &&
+                   value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void UpdateVersionDefault(bool ignoreIni = false)
+        {
+            if (_versionEdited || (_versionFromIni && !ignoreIni))
+            {
+                return;
+            }
+
+            _versionFromIni = false;
+            _latestVersion = null;
+            _latestVersionChannel = null;
+            _settingVersion = true;
+            try
+            {
+                _version.Text = string.Empty;
+            }
+            finally
+            {
+                _settingVersion = false;
+            }
+            _versionStatus.Text = string.Empty;
+            _versionStatus.ForeColor = Color.Gray;
+            if (IsHandleCreated)
+            {
+                StartVersionLookup();
+            }
+        }
+
+        private string CurrentChannelFfn()
+        {
+            string canonical;
+            string ffn;
+            C2RConstants.ResolveChannel(ChoiceValue(_channel, "Current"), out canonical, out ffn);
+            return ffn;
+        }
+
+        private string SnapshotVersionFor(string ffn)
+        {
+            if (SelectedPlatform() == PlatformCatalog.PlatformWin7)
+            {
+                return PlatformCatalog.Win7FrozenBuild;
+            }
+            return PlatformCatalog.KnownLatestBuild(ffn);
+        }
+    }
+}
