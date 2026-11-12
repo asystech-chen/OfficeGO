@@ -63,6 +63,11 @@ namespace OfficeInstaller
                 if (!string.IsNullOrEmpty(iniError))
                 {
                     log.Warn(iniError);
+                    if (!cli.DryRun)
+                    {
+                        MessageBox.Show(iniError + "\r\n\r\n将使用默认配置。", "OfficeGO",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 }
                 log.Info("INI: " + (iniPath ?? "(未找到，使用内置默认)"));
 
@@ -96,6 +101,8 @@ namespace OfficeInstaller
                             {
                                 IniWriter.Save(cfg, form.SavePath);
                                 log.Info("INI 已保存（未执行安装）: " + form.SavePath);
+                                MessageBox.Show("INI 已保存到：\r\n" + form.SavePath, "OfficeGO",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
                                 return 0;
                             }
                             catch (Exception ex)
