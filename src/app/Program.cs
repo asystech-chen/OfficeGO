@@ -565,6 +565,9 @@ namespace OfficeInstaller
             Console.WriteLine("排除组件 : " + string.Join(", ", cfg.ExcludedApps.ToArray()));
             Console.WriteLine("策略     : " + cfg.Prefer + (cfg.OfflineOnly ? " (仅离线)" : ""));
             Console.WriteLine("下载模式 : " + cfg.DownloadMode);
+            Console.WriteLine("线程数   : " + cfg.Threads);
+            Console.WriteLine("看门狗   : " + cfg.MinSpeedKBps + " KB/s，窗口 " + cfg.StallSeconds + " 秒");
+            Console.WriteLine("源目录   : " + (string.IsNullOrEmpty(cfg.SourcePath) ? "(无)" : cfg.SourcePath));
             Console.WriteLine("下载目录 : " + cfg.ResolveDownloadRoot());
             Console.WriteLine();
 
