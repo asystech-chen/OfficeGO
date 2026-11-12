@@ -254,13 +254,15 @@ namespace OfficeInstaller.Core
                                 token.ThrowIfCancellationRequested();
                                 long readStart = Stopwatch.GetTimestamp();
                                 int read = input.Read(buffer, 0, buffer.Length);
-                                readTicks += Stopwatch.GetTimestamp() - readStart;
+                                long readEnd = Stopwatch.GetTimestamp();
+                                readTicks += readEnd - readStart;
                                 if (read <= 0)
                                 {
                                     break;
                                 }
+                                double readElapsed = (double)(readEnd - readStart) / Stopwatch.Frequency;
                                 double rate;
-                                if (watchdog != null && watchdog.Add(read, out rate))
+                                if (watchdog != null && watchdog.Add(read, readElapsed, out rate))
                                 {
                                     throw new StallException(rate, watchdog.LastThreshold);
                                 }
@@ -318,7 +320,7 @@ namespace OfficeInstaller.Core
                     log.Warn("链路低速，重连（" + stallReconnects + "）: " + file.RelativePath +
                               "#" + index + "，" + FormatSize((long)ex.BytesPerSecond) + "/s（阈值 " +
                               FormatSize(ex.Threshold) + "/s）");
-                    CancelableSleep(2000, token);
+                    CancelableSleep(StallBackoffMs(stallReconnects), token);
                     continue;
                 }
                 catch (OperationCanceledException)

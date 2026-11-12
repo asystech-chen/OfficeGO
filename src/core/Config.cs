@@ -38,7 +38,10 @@ namespace OfficeInstaller.Core
         public int Threads = 8;
         /// <summary>低于该速度（KB/s）视为链路异常并重连；0 表示关闭看门狗。</summary>
         public int MinSpeedKBps = 256;
-        /// <summary>速度统计窗口（秒），连续两个窗口偏低才重连。</summary>
+        /// <summary>
+        /// 连续低速判定时长（秒）。内部按 10 秒窗口统计，
+        /// 连续 ceil(该值/10) 个窗口（至少 2 个）偏低才重连。
+        /// </summary>
         public int StallSeconds = 30;
 
         public bool ForceAppShutdown = true;

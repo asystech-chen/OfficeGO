@@ -193,17 +193,21 @@ namespace OfficeInstaller.Core
                             SpeedWatchdog watchdog = watchdogEnabled
                                 ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, 1)
                                 : null;
+                            Stopwatch readWatch = new Stopwatch();
 
                             while (true)
                             {
                                 token.ThrowIfCancellationRequested();
+                                readWatch.Restart();
                                 int read = input.Read(buffer, 0, buffer.Length);
+                                readWatch.Stop();
                                 if (read <= 0)
                                 {
                                     break;
                                 }
                                 double rate;
-                                if (watchdog != null && watchdog.Add(read, out rate))
+                                if (watchdog != null &&
+                                    watchdog.Add(read, readWatch.Elapsed.TotalSeconds, out rate))
                                 {
                                     throw new StallException(rate, watchdog.LastThreshold);
                                 }
@@ -259,7 +263,7 @@ namespace OfficeInstaller.Core
                     log.Warn("链路低速，重连（" + stallReconnects + "）：" + file.RelativePath +
                              "，" + FormatSize((long)ex.BytesPerSecond) + "/s（阈值 " +
                              FormatSize(ex.Threshold) + "/s）");
-                    CancelableSleep(2000, token);
+                    CancelableSleep(StallBackoffMs(stallReconnects), token);
                     continue;
                 }
                 catch (OperationCanceledException)
@@ -299,45 +303,49 @@ namespace OfficeInstaller.Core
         }
 
         /// <summary>
-        /// Watches throughput over fixed windows. Two consecutive windows below
-        /// the threshold mean the connection is throttled or stalled and should
-        /// be re-established.
+        /// Watches throughput over 10 second windows. Only time spent blocked
+        /// in socket reads counts, so disk contention behind the shared write
+        /// gate cannot be mistaken for a slow link. The configured stall time
+        /// is the total detection window: ceil(stallSeconds / 10) consecutive
+        /// slow windows (at least two) trigger a reconnect.
         /// </summary>
         private sealed class SpeedWatchdog
         {
+            private const double WindowSeconds = 10.0;
+            private const int MinSlowWindows = 2;
             private readonly long _minBytesPerSecond;
-            private readonly int _windowSeconds;
+            private readonly int _requiredSlowWindows;
             private readonly ProgressState _state;
             private readonly int _workers;
-            private DateTime _windowStart = DateTime.UtcNow;
-            private long _windowBytes;
+            private double _windowBytes;
+            private double _windowSeconds;
             private int _slowWindows;
 
             /// <summary>Threshold used by the most recent evaluation.</summary>
             public long LastThreshold { get; private set; }
 
             public SpeedWatchdog(
-                long minBytesPerSecond, int windowSeconds, ProgressState state, int workers)
+                long minBytesPerSecond, int stallSeconds, ProgressState state, int workers)
             {
                 _minBytesPerSecond = minBytesPerSecond;
-                _windowSeconds = Math.Max(5, windowSeconds);
+                _requiredSlowWindows = Math.Max(
+                    MinSlowWindows, (int)Math.Ceiling(Math.Max(5, stallSeconds) / WindowSeconds));
                 _state = state;
                 _workers = Math.Max(1, workers);
             }
 
-            public bool Add(int bytes, out double rate)
+            public bool Add(int bytes, double readSeconds, out double rate)
             {
                 rate = 0;
                 _windowBytes += bytes;
-                DateTime now = DateTime.UtcNow;
-                double seconds = (now - _windowStart).TotalSeconds;
-                if (seconds < _windowSeconds)
+                _windowSeconds += Math.Max(0, readSeconds);
+                if (_windowSeconds < WindowSeconds)
                 {
                     return false;
                 }
-                rate = _windowBytes / seconds;
-                _windowStart = now;
+                rate = _windowBytes / Math.Max(0.001, _windowSeconds);
                 _windowBytes = 0;
+                _windowSeconds = 0;
 
                 // Relative rule: a thread that falls below one third of its
                 // fair share of the best aggregate speed is treated as stalled,
@@ -360,9 +368,21 @@ namespace OfficeInstaller.Core
                     return false;
                 }
                 _slowWindows++;
-                return _slowWindows >= 2;
+                return _slowWindows >= _requiredSlowWindows;
             }
         }
+
+        /// <summary>Exponential backoff plus jitter so workers do not reconnect in lockstep.</summary>
+        private static int StallBackoffMs(int stallReconnects)
+        {
+            int baseMs = stallReconnects <= 1 ? 2000 : (stallReconnects == 2 ? 5000 : 15000);
+            lock (BackoffRandom)
+            {
+                return baseMs + BackoffRandom.Next(0, 1000);
+            }
+        }
+
+        private static readonly Random BackoffRandom = new Random();
 
         private sealed class StallException : IOException
         {
