@@ -333,6 +333,11 @@ namespace OfficeInstaller.Tests
                     "[activate]\nKmsEnabled=True\nKmsHost=kms.local\nKmsPort=1688\n"),
                 new CommandLine());
 
+            cfg.Threads = 3;
+            cfg.MinSpeedKBps = 512;
+            cfg.StallSeconds = 15;
+            cfg.SourcePath = "D:\\OfficeSource";
+
             string path = Path.Combine(NewTempDir(), "generated.ini");
             File.WriteAllText(path, IniWriter.Build(cfg));
             InstallConfig round = InstallConfig.Load(path, new CommandLine());
@@ -343,6 +348,10 @@ namespace OfficeInstaller.Tests
             Equal(cfg.KmsHost, round.KmsHost);
             True(round.InstallVisio, "Visio 开关应保留");
             Equal("Std", round.VisioEdition);
+            Equal(3, round.Threads);
+            Equal(512, round.MinSpeedKBps);
+            Equal(15, round.StallSeconds);
+            Equal("D:\\OfficeSource", round.SourcePath);
             Equal(0, round.Warnings.Count);
         }
 

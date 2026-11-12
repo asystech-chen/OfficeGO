@@ -30,6 +30,7 @@ namespace OfficeInstaller.Core
             sb.AppendLine();
             sb.AppendLine("[source]");
             sb.AppendLine("ScanPath=" + string.Join(";", cfg.ScanPaths.ToArray()));
+            sb.AppendLine("SourcePath=" + cfg.SourcePath);
             sb.AppendLine("ScanDrives=" + Bool(cfg.ScanDrives));
             sb.AppendLine("Prefer=" + cfg.Prefer);
             sb.AppendLine("OfflineOnly=" + Bool(cfg.OfflineOnly));
@@ -40,6 +41,9 @@ namespace OfficeInstaller.Core
                 string.Equals(cfg.DownloadMode, "DownloadOnly", StringComparison.OrdinalIgnoreCase)));
             sb.AppendLine("CachePath=" + cfg.CachePath);
             sb.AppendLine("KeepSource=" + Bool(cfg.KeepSource));
+            sb.AppendLine("Threads=" + cfg.Threads);
+            sb.AppendLine("MinSpeedKBps=" + cfg.MinSpeedKBps);
+            sb.AppendLine("StallSeconds=" + cfg.StallSeconds);
             sb.AppendLine();
             sb.AppendLine("[install]");
             sb.AppendLine("ForceAppShutdown=" + Bool(cfg.ForceAppShutdown));
