@@ -19,6 +19,16 @@ namespace OfficeInstaller
             DpiHelper.Enable();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
+            {
+                ReportFatal("程序异常: " + e.Exception.Message);
+            };
+            AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e)
+            {
+                Exception error = e.ExceptionObject as Exception;
+                ReportFatal("程序异常: " + (error == null ? "未知错误" : error.Message));
+            };
             ConsoleHelper.Attach();
             Logger log = Logger.Disabled();
 
@@ -438,11 +448,13 @@ namespace OfficeInstaller
                 // Ignore.
             }
 
-            if (!ConsoleHelper.HasConsole)
+            if (ConsoleHelper.HasConsole)
             {
-                MessageBox.Show(message, "OfficeGO",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                try { Console.Error.WriteLine(message); } catch { }
             }
+
+            MessageBox.Show(message, "OfficeGO",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private static void ReportFatal(string message)
@@ -459,11 +471,13 @@ namespace OfficeInstaller
                 // Never fail while reporting a failure.
             }
 
-            if (!ConsoleHelper.HasConsole)
+            if (ConsoleHelper.HasConsole)
             {
-                MessageBox.Show(message, "OfficeGO",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                try { Console.Error.WriteLine(message); } catch { }
             }
+
+            MessageBox.Show(message, "OfficeGO",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private static bool IsAdministrator()
@@ -505,8 +519,9 @@ namespace OfficeInstaller
                 }
                 return 7;
             }
-            catch
+            catch (Exception ex)
             {
+                ReportError("无法以管理员身份启动: " + ex.Message);
                 return 7;
             }
         }
