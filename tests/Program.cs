@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using OfficeInstaller.Core;
 
 namespace OfficeInstaller.Tests
@@ -30,6 +31,7 @@ namespace OfficeInstaller.Tests
             Run("下载目录选择", TestDownloadRoot);
             Run("下载进度计数", TestProgressAccounting);
             Run("多线程与分段进度", TestThreadsAndSegments);
+            Run("下载看门狗阈值与窗口", TestSpeedWatchdog);
             Run("INI 生成与回读", TestIniWriter);
             Run("ARM64 选项", TestArm64);
             Run("产品目录", TestProductCatalog);
@@ -322,6 +324,64 @@ namespace OfficeInstaller.Tests
             state.Add(10);
             state.CompleteFile();
             Equal(80L, last.BytesDownloaded);
+        }
+
+        private static void TestSpeedWatchdog()
+        {
+            // 绝对下限：256 KB/s，30 秒 = 连续 3 个 10 秒窗口。
+            C2RDownloader.SpeedWatchdog slow =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 30, null, 1);
+            double rate;
+            True(!Feed(slow, 1024 * 100 * 10, 10, out rate), "第 1 个慢窗口不应重连");
+            True(!Feed(slow, 1024 * 100 * 10, 10, out rate), "第 2 个慢窗口不应重连");
+            True(Feed(slow, 1024 * 100 * 10, 10, out rate), "第 3 个慢窗口应触发重连");
+            True(Math.Abs(rate - 1024 * 100) < 1024, "慢窗口速率计算应接近 100 KB/s");
+            Equal(256L * 1024, slow.LastThreshold);
+
+            // 中间恢复一次，慢窗口计数应清零。
+            C2RDownloader.SpeedWatchdog recovering =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 30, null, 1);
+            Feed(recovering, 1024 * 100 * 10, 10, out rate);
+            Feed(recovering, 1024 * 100 * 10, 10, out rate);
+            True(!Feed(recovering, 1024 * 1024 * 10, 10, out rate), "速率恢复后不应重连");
+            True(!Feed(recovering, 1024 * 100 * 10, 10, out rate), "恢复后重新计数 1");
+            True(!Feed(recovering, 1024 * 100 * 10, 10, out rate), "恢复后重新计数 2");
+            True(Feed(recovering, 1024 * 100 * 10, 10, out rate), "恢复后再次连续 3 个慢窗口应重连");
+
+            // StallSeconds=60 → 需要 6 个连续慢窗口。
+            C2RDownloader.SpeedWatchdog longWindow =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 60, null, 1);
+            for (int i = 0; i < 5; i++)
+            {
+                True(!Feed(longWindow, 1024 * 100 * 10, 10, out rate), "60 秒窗口第 " + (i + 1) + " 个不应重连");
+            }
+            True(Feed(longWindow, 1024 * 100 * 10, 10, out rate), "60 秒窗口第 6 个应重连");
+
+            // 相对阈值：峰值 40 MB/s、8 线程 → 阈值 40/8/3 ≈ 1.67 MB/s。
+            ProgressState state = new ProgressState(0, false, null);
+            typeof(ProgressState)
+                .GetField("_peakSpeed", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(state, 40.0 * 1024 * 1024);
+            C2RDownloader.SpeedWatchdog relative =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 30, state, 8);
+            True(!Feed(relative, 1024 * 1024 * 10, 10, out rate), "1 MB/s 低于相对阈值，第 1 个窗口");
+            True(!Feed(relative, 1024 * 1024 * 10, 10, out rate), "1 MB/s 低于相对阈值，第 2 个窗口");
+            True(Feed(relative, 1024 * 1024 * 10, 10, out rate), "1 MB/s 低于相对阈值，第 3 个窗口应重连");
+            Equal(5242880L / 3, relative.LastThreshold);
+
+            // 高于相对阈值时不触发。
+            C2RDownloader.SpeedWatchdog fast =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 30, state, 8);
+            for (int i = 0; i < 3; i++)
+            {
+                True(!Feed(fast, 5 * 1024 * 1024 * 10, 10, out rate), "5 MB/s 不应触发重连");
+            }
+        }
+
+        private static bool Feed(
+            C2RDownloader.SpeedWatchdog watchdog, int bytes, double seconds, out double rate)
+        {
+            return watchdog.Add(bytes, seconds, out rate);
         }
 
         private static void TestIniWriter()

@@ -309,7 +309,7 @@ namespace OfficeInstaller.Core
         /// is the total detection window: ceil(stallSeconds / 10) consecutive
         /// slow windows (at least two) trigger a reconnect.
         /// </summary>
-        private sealed class SpeedWatchdog
+        internal sealed class SpeedWatchdog
         {
             private const double WindowSeconds = 10.0;
             private const int MinSlowWindows = 2;
