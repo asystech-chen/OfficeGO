@@ -41,7 +41,6 @@ namespace OfficeInstaller.Core
         private const int MaxAttempts = 3;
         private const int MaxStallReconnects = 3;
         private const long SegmentedThresholdBytes = 64L * 1024 * 1024;
-        private const long MinSegmentBytes = 16L * 1024 * 1024;
 
         public static List<C2RFile> BuildFileList(InstallConfig cfg, string version)
         {

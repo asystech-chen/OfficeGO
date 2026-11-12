@@ -70,13 +70,6 @@ namespace OfficeInstaller.Core
             return false;
         }
 
-        /// <summary>True when the group id belongs to the Windows table.</summary>
-        public static bool IsWindowsGroup(int group)
-        {
-            EnsureLoaded();
-            return _windows.ContainsKey(group);
-        }
-
         private static KeyEntryInfo Find(Dictionary<int, List<KeyEntryInfo>> table, int group, long serial)
         {
             List<KeyEntryInfo> entries;

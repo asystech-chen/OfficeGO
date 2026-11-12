@@ -65,11 +65,6 @@ namespace OfficeInstaller.Core
             return ini;
         }
 
-        public bool HasSection(string section)
-        {
-            return _sections.ContainsKey(section);
-        }
-
         public string Get(string section, string key, string fallback)
         {
             Dictionary<string, string> values;

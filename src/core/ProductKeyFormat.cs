@@ -112,35 +112,6 @@ namespace OfficeInstaller.Core
             return result.ToString();
         }
 
-        /// <summary>Canonical dashed form of the 25 key characters.</summary>
-        public static string FormatDigits(string digits)
-        {
-            if (string.IsNullOrEmpty(digits))
-            {
-                return string.Empty;
-            }
-            StringBuilder result = new StringBuilder(FormattedLength);
-            for (int i = 0; i < digits.Length; i++)
-            {
-                if (i > 0 && i % 5 == 0)
-                {
-                    result.Append('-');
-                }
-                result.Append(digits[i]);
-            }
-            return result.ToString();
-        }
-
-        /// <summary>Uppercase, strip separators, keep only key characters.</summary>
-        public static string DigitsOf(string text)
-        {
-            int caret;
-            bool hadInvalid;
-            bool hadOverflow;
-            string formatted = Format(text, out caret, out hadInvalid, out hadOverflow);
-            return formatted.Replace("-", string.Empty);
-        }
-
         /// <summary>
         /// Validates a key typed by the user. Returns a user-facing message
         /// describing the first problem, or <c>null</c> when the key is

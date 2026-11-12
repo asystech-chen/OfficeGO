@@ -76,15 +76,6 @@ namespace OfficeInstaller.Core
             return TypeOffice2016;
         }
 
-        public static string YearOfType(string type)
-        {
-            if (string.Equals(type, TypeOffice2024, StringComparison.OrdinalIgnoreCase)) return "2024";
-            if (string.Equals(type, TypeOffice2021, StringComparison.OrdinalIgnoreCase)) return "2021";
-            if (string.Equals(type, TypeOffice2019, StringComparison.OrdinalIgnoreCase)) return "2019";
-            if (string.Equals(type, TypeOffice2016, StringComparison.OrdinalIgnoreCase)) return "2016";
-            return null;
-        }
-
         private const string SinglePrefix = "__Single";
 
         public static string SingleId(string year, bool volume)

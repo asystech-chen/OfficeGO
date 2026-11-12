@@ -24,9 +24,6 @@ namespace OfficeInstaller.Core
         /// <summary>Last build offered for Windows 7 on the Current channel.</summary>
         public const string Win7FrozenBuild = "16.0.12527.22286";
 
-        /// <summary>Date the Windows 7 build above was published by Microsoft.</summary>
-        public const string Win7FrozenBuildDate = "2023-01-10";
-
         /// <summary>Date this snapshot table was captured from C2RReleaseData.</summary>
         public const string SnapshotDate = "2026-11-05";
 
@@ -158,22 +155,6 @@ namespace OfficeInstaller.Core
                 default:
                     return string.Empty;
             }
-        }
-
-        public static string DescribePlatform()
-        {
-            uint major;
-            uint minor;
-            uint build;
-            if (!TryGetWindowsVersion(out major, out minor, out build))
-            {
-                return DetectWindows() == WindowsPlatform.Win7 ? "Windows 7" : "Windows 10 / 11";
-            }
-
-            string name = ClassifyVersion(major, minor) == WindowsPlatform.Win7
-                ? "Windows 7"
-                : (major >= 10 ? "Windows 10 / 11" : "Windows " + major + "." + minor);
-            return name + " (" + major + "." + minor + "." + build + ")";
         }
 
         private static bool TryGetWindowsVersion(out uint major, out uint minor)
