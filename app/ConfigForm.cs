@@ -316,6 +316,9 @@ namespace OfficeInstaller
             versionPanel.Controls.Add(_versionStatus);
             versionPanel.Controls.Add(_predownload);
             versionPanel.Controls.Add(_downloadLatest);
+            // Start the status/button row below the textbox. Without this the
+            // status label wrapped against the textbox and was partly hidden.
+            versionPanel.SetFlowBreak(_version, true);
             AddRow(table, ref row, "固定版本", versionPanel);
 
             _components = new CheckedListBox();
