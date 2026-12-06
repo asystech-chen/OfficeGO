@@ -7,7 +7,6 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 - 下载时显示进度条和速度；大文件 8 线程分段下载，安装时隐藏
 - 在线安装只下载 C2R 引导，其余由 OfficeClickToRun 从 CDN 完成
 - 可在当前目录生成离线包（目录可写时优先下到当前目录）；配置窗口提供「预下载离线包」按钮，下载完整个文件夹可直接拷走
-- TOTP 默认关闭，可在 INI 重新开启
 - INI 缺失或有问题时自动弹出配置窗口，可保存、仅保存或仅本次生效
 - 配置窗口按「Windows 平台 → 架构 → 产品类别 → 产品类型/年份 → 具体产品」筛选，平台与架构默认跟随本机
 - 保存配置时会把版本号固定写入 INI，避免官方发布新版本后重新下载资源
@@ -29,7 +28,7 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 
 ```text
 OfficeGO.exe                 普通安装（离线优先，自动决策）
-OfficeGO.exe --dry-run       只解析配置并打印决策，不鉴权、不下载、不安装
+OfficeGO.exe --dry-run       只解析配置并打印决策，不下载、不安装
 OfficeGO.exe --log           启用日志
 OfficeGO.exe --log D:\a.log  指定日志文件
 OfficeGO.exe --offline-only  只允许离线安装
@@ -41,7 +40,7 @@ OfficeGO.exe --no-config-ui  不弹出配置窗口
 OfficeGO.exe --ini X:\a.ini  指定 INI
 ```
 
-退出码：`0` 成功 / `2` 配置错误 / `3` 鉴权失败 / `4` 版本解析失败 / `5` 下载失败 / `6` 安装失败 / `7` 未获得管理员权限。
+退出码：`0` 成功 / `1` 未处理的异常 / `2` 配置错误 / `4` 版本解析失败 / `5` 下载失败 / `6` 安装失败 / `7` 未获得管理员权限。
 
 ## 配置窗口
 
@@ -132,11 +131,6 @@ KmsPort=1688
 ProductKey=
 FailOnActivationError=False
 
-[auth]
-Enabled=False
-ServerUrl=https://security.asystech.cn
-TOTPRetries=3
-
 [ui]
 Progress=True
 ```
@@ -179,7 +173,6 @@ Progress=True
 
 1. 解析命令行与 INI
 2. 非管理员 → 以 `runas` 重新启动自身
-3. 可选：TOTP 验证（默认关闭；`[auth] Enabled=True` 时启用）
 4. 扫描离线包（exe 目录、当前目录、INI 路径、可选盘符）
 5. 决策：
    - `Auto`：有匹配版本的完整离线包 → 离线安装；无 → 只下 C2R 引导，由 OfficeClickToRun 从 CDN 完成安装
