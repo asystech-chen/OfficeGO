@@ -160,7 +160,7 @@ Progress=True
 ```text
 任意目录\
 ├── OfficeGO.exe
-├── officego.ini.example
+├── officego.ini        （可选，首次运行会弹配置窗口生成）
 └── Office\
     └── Data\
         ├── v64_16.0.20527.20112.cab

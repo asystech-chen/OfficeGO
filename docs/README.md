@@ -14,13 +14,13 @@ Office Click-to-Run 安装器。离线优先、在线兜底、KMS 可选。
 ```text
 <任意目录>\
 ├── OfficeGO.exe     主程序（单文件）
-├── officego.ini.example  示例配置（改名去掉 .example 即生效）
-├── README.md               本说明
+├── officego.ini      可选配置（首次运行会弹配置窗口生成）
+├── README.md         本说明
 └── Office\                 可选：离线包
     └── Data\
 ```
 
-首次运行没有 `officego.ini` 时会弹出配置窗口；示例文件 `officego.ini.example` 仅作参考，改名去掉 `.example` 后才会被读取。
+首次运行没有 `officego.ini` 时会弹出配置窗口，保存后生成 `officego.ini`；也可以手写或通过 `--ini` 指定。
 
 ---
 
