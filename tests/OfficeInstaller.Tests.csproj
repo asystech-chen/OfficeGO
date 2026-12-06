@@ -10,9 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\src\core\**\*.cs" LinkBase="Core" />
-    <EmbeddedResource Include="..\src\core\OfficeKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.OfficeKeyIndex.tsv.gz" />
-    <EmbeddedResource Include="..\src\core\WindowsKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.WindowsKeyIndex.tsv.gz" />
+    <Compile Include="..\core\**\*.cs" LinkBase="Core" />
+    <EmbeddedResource Include="..\core\OfficeKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.OfficeKeyIndex.tsv.gz" />
+    <EmbeddedResource Include="..\core\WindowsKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.WindowsKeyIndex.tsv.gz" />
   </ItemGroup>
 
 </Project>

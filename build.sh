@@ -9,7 +9,7 @@ echo "== 运行逻辑测试 =="
 
 echo
 echo "== 构建 Windows exe =="
-"$DOTNET" build src/OfficeInstaller.csproj -c Release
+"$DOTNET" build OfficeGO.csproj -c Release -o build
 
 echo
-ls -lh src/bin/Release/net48/OfficeGO.exe
+ls -lh build/OfficeGO.exe

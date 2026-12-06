@@ -8,7 +8,7 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>OfficeGO</AssemblyName>
     <RootNamespace>OfficeInstaller</RootNamespace>
-    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <DebugType>none</DebugType>
     <Optimize>true</Optimize>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
@@ -24,13 +24,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests\**\*.cs" />
+    <Compile Remove="YAOCTRI\**\*.cs" />
     <EmbeddedResource Include="core\OfficeKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.OfficeKeyIndex.tsv.gz" />
     <EmbeddedResource Include="core\WindowsKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.WindowsKeyIndex.tsv.gz" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\officego.ini" Link="officego.ini.example" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\docs\README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="officego.ini" Link="officego.ini.example" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="docs\README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

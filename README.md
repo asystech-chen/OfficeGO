@@ -21,7 +21,7 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 ./build.sh
 ```
 
-产物：`src/bin/Release/net48/OfficeGO.exe`（约 339 KB）。
+产物：`build/OfficeGO.exe`（约 339 KB）。
 
 运行环境：Windows 10 1903+ / Windows 11 自带 .NET Framework 4.8；**Windows 7 SP1 需要预先安装 .NET Framework 4.8**，并且系统要支持 TLS 1.2（否则无法从微软 CDN 下载）。
 
