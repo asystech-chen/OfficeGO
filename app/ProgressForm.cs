@@ -43,62 +43,84 @@ namespace OfficeInstaller
             ClientSize = new Size(560, 205);
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
 
+            TableLayoutPanel layout = new TableLayoutPanel();
+            layout.Dock = DockStyle.Fill;
+            layout.Padding = new Padding(18, 16, 18, 12);
+            layout.ColumnCount = 2;
+            layout.RowCount = 5;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             _title = new Label();
             _title.Text = "正在下载 Office " + version;
-            _title.Location = new Point(18, 16);
-            _title.AutoSize = true;
-            Controls.Add(_title);
-
-            _bar = new ProgressBar();
-            _bar.Location = new Point(18, 48);
-            _bar.Width = ClientSize.Width - 36;
-            _bar.Height = 24;
-            _bar.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-            _bar.Minimum = 0;
-            _bar.Maximum = 1000;
-            _bar.Style = ProgressBarStyle.Continuous;
-            Controls.Add(_bar);
-
-            _detail = new Label();
-            _detail.Text = "准备中...";
-            _detail.Location = new Point(18, 84);
-            _detail.Width = ClientSize.Width - 36 - 172 - 12;
-            Controls.Add(_detail);
-
-            _speed = new Label();
-            _speed.Text = "速度: --";
-            _speed.Location = new Point(ClientSize.Width - 18 - 172, 84);
-            _speed.Width = 172;
-            _speed.TextAlign = ContentAlignment.TopRight;
-            Controls.Add(_speed);
+            _title.AutoSize = false;
+            _title.AutoEllipsis = true;
+            _title.Dock = DockStyle.Fill;
+            _title.TextAlign = ContentAlignment.MiddleLeft;
+            _title.Margin = new Padding(0, 0, 8, 0);
 
             _mode = new Label();
             _mode.Text = string.Empty;
-            _mode.Location = new Point(ClientSize.Width - 18 - 242, 16);
-            _mode.Width = 242;
-            _mode.TextAlign = ContentAlignment.TopRight;
+            _mode.AutoSize = true;
+            _mode.Anchor = AnchorStyles.Right;
+            _mode.TextAlign = ContentAlignment.MiddleRight;
             _mode.ForeColor = Color.DimGray;
-            Controls.Add(_mode);
+            _mode.Margin = new Padding(8, 0, 0, 0);
+
+            _bar = new ProgressBar();
+            _bar.Dock = DockStyle.Fill;
+            _bar.Margin = new Padding(0, 8, 0, 6);
+            _bar.Minimum = 0;
+            _bar.Maximum = 1000;
+            _bar.Style = ProgressBarStyle.Continuous;
+
+            _detail = new Label();
+            _detail.Text = "准备中...";
+            _detail.AutoSize = false;
+            _detail.AutoEllipsis = true;
+            _detail.Dock = DockStyle.Fill;
+            _detail.TextAlign = ContentAlignment.MiddleLeft;
+            _detail.Margin = new Padding(0, 0, 8, 0);
+
+            _speed = new Label();
+            _speed.Text = "速度: --";
+            _speed.AutoSize = true;
+            _speed.Anchor = AnchorStyles.Right;
+            _speed.TextAlign = ContentAlignment.MiddleRight;
+            _speed.Margin = new Padding(8, 0, 0, 0);
 
             _file = new Label();
             _file.Text = string.Empty;
-            _file.Location = new Point(18, 116);
-            _file.Width = ClientSize.Width - 36;
-            _file.Height = 40;
-            _file.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            _file.AutoSize = false;
             _file.AutoEllipsis = true;
+            _file.Dock = DockStyle.Fill;
             _file.ForeColor = Color.DimGray;
-            Controls.Add(_file);
+            _file.Margin = new Padding(0, 6, 0, 0);
+            _file.TextAlign = ContentAlignment.MiddleLeft;
 
             _cancel = new Button();
             _cancel.Text = "取消下载";
             _cancel.AutoSize = true;
             _cancel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             _cancel.Padding = new Padding(14, 3, 14, 3);
-            _cancel.Location = new Point(ClientSize.Width - 18 - _cancel.PreferredSize.Width, 158);
-            _cancel.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+            _cancel.Anchor = AnchorStyles.Right;
+            _cancel.Margin = new Padding(8, 6, 0, 0);
             _cancel.Click += delegate { RequestCancel(); };
-            Controls.Add(_cancel);
+
+            layout.Controls.Add(_title, 0, 0);
+            layout.Controls.Add(_mode, 1, 0);
+            layout.Controls.Add(_bar, 0, 1);
+            layout.SetColumnSpan(_bar, 2);
+            layout.Controls.Add(_detail, 0, 2);
+            layout.Controls.Add(_speed, 1, 2);
+            layout.Controls.Add(_file, 0, 3);
+            layout.SetColumnSpan(_file, 2);
+            layout.Controls.Add(_cancel, 1, 4);
 
             // The close button acts as cancel: leaving the dialog while the
             // download keeps running would block the caller on task.Wait().
@@ -116,8 +138,9 @@ namespace OfficeInstaller
 
             LinkLabel author = new LinkLabel();
             author.Text = "© 2026 ASYS科技  |  B站主页";
-            author.Location = new Point(18, 164);
             author.AutoSize = true;
+            author.Anchor = AnchorStyles.Left;
+            author.Margin = new Padding(0, 6, 8, 0);
             author.LinkClicked += delegate
             {
                 try
@@ -131,7 +154,8 @@ namespace OfficeInstaller
                     // Ignore shell failures.
                 }
             };
-            Controls.Add(author);
+            layout.Controls.Add(author, 0, 4);
+            Controls.Add(layout);
 
             try
             {
