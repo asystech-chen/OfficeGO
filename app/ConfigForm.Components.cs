@@ -17,6 +17,7 @@ namespace OfficeInstaller
         private void RebuildComponents(List<string> excluded)
         {
             ProductEntry entry = CurrentProduct();
+            _components.ColumnWidth = MeasureColumnWidth(_components, AllComponents, 120);
             if (entry != null && entry.IsSingle)
             {
                 string[] singleApps = entry.Apps;

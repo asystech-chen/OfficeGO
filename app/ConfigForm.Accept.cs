@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -168,6 +169,10 @@ namespace OfficeInstaller
             table.Controls.Add(text, 0, row);
 
             control.Margin = new Padding(0, 4, 0, 4);
+            if (control is ComboBox || control is TextBox || control is CheckedListBox)
+            {
+                control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            }
             table.Controls.Add(control, 1, row);
             table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             table.RowCount = row + 1;
@@ -178,6 +183,7 @@ namespace OfficeInstaller
         {
             ComboBox box = new ComboBox();
             box.DropDownStyle = editable ? ComboBoxStyle.DropDown : ComboBoxStyle.DropDownList;
+            box.MinimumSize = new Size(300, 0);
             box.Width = 360;
             return box;
         }
@@ -186,6 +192,7 @@ namespace OfficeInstaller
         {
             TextBox box = new TextBox();
             box.Text = value ?? string.Empty;
+            box.MinimumSize = new Size(360, 0);
             box.Width = 520;
             return box;
         }
@@ -284,6 +291,40 @@ namespace OfficeInstaller
                 }
             }
             return null;
+        }
+
+        /// <summary>Buttons grow with their text so no label is ever clipped.</summary>
+        private static void MakeAutoSizeButton(Button button)
+        {
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.Padding = new Padding(14, 3, 14, 3);
+            button.Margin = new Padding(6, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// Widest list column for the current font/DPI. ColumnWidth is a raw
+        /// pixel value and is not touched by WinForms auto-scaling, so measure
+        /// the text instead of hard-coding a width.
+        /// </summary>
+        private static int MeasureColumnWidth(Control owner, IEnumerable items, int minimum)
+        {
+            int width = minimum;
+            foreach (object item in items)
+            {
+                string text = item == null ? null : item.ToString();
+                if (string.IsNullOrEmpty(text))
+                {
+                    continue;
+                }
+                int measured = TextRenderer.MeasureText(text, owner.Font).Width +
+                               owner.Font.Height * 2 + 8;
+                if (measured > width)
+                {
+                    width = measured;
+                }
+            }
+            return width;
         }
     }
 }

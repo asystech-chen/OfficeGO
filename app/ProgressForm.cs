@@ -51,8 +51,9 @@ namespace OfficeInstaller
 
             _bar = new ProgressBar();
             _bar.Location = new Point(18, 48);
-            _bar.Width = 524;
+            _bar.Width = ClientSize.Width - 36;
             _bar.Height = 24;
+            _bar.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             _bar.Minimum = 0;
             _bar.Maximum = 1000;
             _bar.Style = ProgressBarStyle.Continuous;
@@ -61,19 +62,19 @@ namespace OfficeInstaller
             _detail = new Label();
             _detail.Text = "准备中...";
             _detail.Location = new Point(18, 84);
-            _detail.Width = 340;
+            _detail.Width = ClientSize.Width - 36 - 172 - 12;
             Controls.Add(_detail);
 
             _speed = new Label();
             _speed.Text = "速度: --";
-            _speed.Location = new Point(370, 84);
+            _speed.Location = new Point(ClientSize.Width - 18 - 172, 84);
             _speed.Width = 172;
             _speed.TextAlign = ContentAlignment.TopRight;
             Controls.Add(_speed);
 
             _mode = new Label();
             _mode.Text = string.Empty;
-            _mode.Location = new Point(300, 16);
+            _mode.Location = new Point(ClientSize.Width - 18 - 242, 16);
             _mode.Width = 242;
             _mode.TextAlign = ContentAlignment.TopRight;
             _mode.ForeColor = Color.DimGray;
@@ -82,16 +83,20 @@ namespace OfficeInstaller
             _file = new Label();
             _file.Text = string.Empty;
             _file.Location = new Point(18, 116);
-            _file.Width = 524;
+            _file.Width = ClientSize.Width - 36;
             _file.Height = 40;
+            _file.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             _file.AutoEllipsis = true;
             _file.ForeColor = Color.DimGray;
             Controls.Add(_file);
 
             _cancel = new Button();
             _cancel.Text = "取消下载";
-            _cancel.Location = new Point(430, 158);
-            _cancel.Size = new Size(112, 30);
+            _cancel.AutoSize = true;
+            _cancel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _cancel.Padding = new Padding(14, 3, 14, 3);
+            _cancel.Location = new Point(ClientSize.Width - 18 - _cancel.PreferredSize.Width, 158);
+            _cancel.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
             _cancel.Click += delegate { RequestCancel(); };
             Controls.Add(_cancel);
 
@@ -136,6 +141,8 @@ namespace OfficeInstaller
             {
                 // Keep default icon.
             }
+
+            Shown += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 205)); };
         }
 
         private void RequestCancel()

@@ -53,6 +53,8 @@ namespace OfficeInstaller
         private readonly Label _versionStatus;
         private readonly CheckedListBox _components;
         private TableLayoutPanel _table;
+        private Panel _scroll;
+        private FlowLayoutPanel _buttons;
         private int _componentsRow = -1;
         private int _visioRow = -1;
         private int _projectRow = -1;
@@ -71,7 +73,8 @@ namespace OfficeInstaller
         private readonly LinkLabel _redeemLink;
         private readonly Button _saveButton;
         private readonly Button _predownload;
-        private readonly Panel _quickBar;
+        private TableLayoutPanel _quickBar;
+        private bool _userSized;
 
         private static readonly string[] AllComponents =
         {
@@ -139,11 +142,10 @@ namespace OfficeInstaller
             // later (Visio/Project) grow the panel instead of being clipped.
             table.Dock = DockStyle.None;
             table.Location = new Point(0, 0);
-            table.AutoSize = true;
-            table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            table.AutoSize = false;
             table.ColumnCount = 2;
             table.Padding = new Padding(14, 12, 14, 8);
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
             int row = 0;
@@ -192,7 +194,7 @@ namespace OfficeInstaller
 
             // 4. Concrete product, filtered by the selected type.
             _product = NewCombo(true);
-            _product.Width = 520;
+            _product.MinimumSize = new Size(520, 0);
             _product.MaxDropDownItems = 20;
             _product.DropDownHeight = 360;
             _product.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
@@ -218,7 +220,7 @@ namespace OfficeInstaller
             AddRow(table, ref row, "更新通道", _channel);
 
             _language = NewCombo(false);
-            _language.Width = 360;
+            _language.MinimumSize = new Size(300, 0);
             _language.Items.AddRange(LanguageCatalog.All.ToArray());
             LanguageEntry primaryLanguage = LanguageCatalog.Find(source.Languages[0]);
             if (primaryLanguage == null)
@@ -231,11 +233,12 @@ namespace OfficeInstaller
 
             _extraLanguages = new CheckedListBox();
             _extraLanguages.CheckOnClick = true;
-            _extraLanguages.MultiColumn = true;
-            _extraLanguages.ColumnWidth = 220;
+            // Single column: long localized names stay readable instead of
+            // being clipped at the edge of a multi-column grid.
+            _extraLanguages.MultiColumn = false;
             _extraLanguages.IntegralHeight = false;
-            _extraLanguages.Width = 520;
-            _extraLanguages.Height = 100;
+            _extraLanguages.MinimumSize = new Size(420, 0);
+            _extraLanguages.Height = 140;
             foreach (LanguageEntry entry in LanguageCatalog.All)
             {
                 bool selected = false;
@@ -320,7 +323,7 @@ namespace OfficeInstaller
             _components.MultiColumn = true;
             _components.ColumnWidth = 130;
             _components.IntegralHeight = false;
-            _components.Width = 520;
+            _components.MinimumSize = new Size(420, 0);
             _components.Height = 100;
             _componentsRow = row;
             AddRow(table, ref row, "组件（勾选=安装）", _components);
@@ -475,40 +478,41 @@ namespace OfficeInstaller
             UpdateKeyStatus();
 
             Panel scroll = new Panel();
+            _scroll = scroll;
             scroll.Dock = DockStyle.Fill;
             scroll.AutoScroll = true;
             scroll.Controls.Add(table);
+            scroll.Resize += delegate { LayoutTable(); };
             Controls.Add(scroll);
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();
+            _buttons = buttons;
             buttons.Dock = DockStyle.Bottom;
+            buttons.AutoSize = true;
+            buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttons.FlowDirection = FlowDirection.RightToLeft;
-            buttons.Height = 48;
+            buttons.WrapContents = true;
             buttons.Padding = new Padding(10, 8, 10, 8);
 
             Button cancel = new Button();
             cancel.Text = "取消";
-            cancel.Width = 90;
-            cancel.Height = 28;
+            MakeAutoSizeButton(cancel);
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
 
             Button once = new Button();
             once.Text = "开始但不保存";
-            once.Width = 120;
-            once.Height = 28;
+            MakeAutoSizeButton(once);
             once.Click += delegate { Accept(false); };
 
             Button saveOnly = new Button();
             saveOnly.Text = "仅保存";
-            saveOnly.Width = 90;
-            saveOnly.Height = 28;
+            MakeAutoSizeButton(saveOnly);
             saveOnly.Enabled = SavePath != null;
             saveOnly.Click += delegate { AcceptSaveOnly(); };
 
             _saveButton = new Button();
             _saveButton.Text = "保存并开始";
-            _saveButton.Width = 110;
-            _saveButton.Height = 28;
+            MakeAutoSizeButton(_saveButton);
             _saveButton.Enabled = SavePath != null;
             _saveButton.Click += delegate { Accept(true); };
 
@@ -528,37 +532,40 @@ namespace OfficeInstaller
 
             // Quick actions live at the very top of the window, above the
             // scrollable settings area.
-            Panel quickBar = new Panel();
+            TableLayoutPanel quickBar = new TableLayoutPanel();
             _quickBar = quickBar;
             quickBar.Dock = DockStyle.Top;
-            quickBar.Height = 76;
+            quickBar.AutoSize = true;
+            quickBar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            quickBar.ColumnCount = 2;
+            quickBar.RowCount = 1;
             quickBar.Padding = new Padding(14, 10, 14, 8);
-
-            TableLayoutPanel quickLayout = new TableLayoutPanel();
-            quickLayout.Dock = DockStyle.Fill;
-            quickLayout.ColumnCount = 2;
-            quickLayout.RowCount = 1;
-            quickLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            quickLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            quickLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            quickBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            quickBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            quickBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             Button threeApps = new Button();
             threeApps.Text = "看不懂，我只想用三件套";
-            threeApps.Dock = DockStyle.Fill;
+            threeApps.AutoSize = true;
+            threeApps.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            threeApps.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            threeApps.TextAlign = ContentAlignment.MiddleCenter;
             threeApps.Margin = new Padding(0, 0, 6, 0);
             threeApps.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
             threeApps.Click += delegate { ApplyThreeAppPreset(); };
 
             Button keyButton = new Button();
             keyButton.Text = "我有密钥，帮我选择适合的版本";
-            keyButton.Dock = DockStyle.Fill;
+            keyButton.AutoSize = true;
+            keyButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            keyButton.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            keyButton.TextAlign = ContentAlignment.MiddleCenter;
             keyButton.Margin = new Padding(6, 0, 0, 0);
             keyButton.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
             keyButton.Click += delegate { PromptForKey(); };
 
-            quickLayout.Controls.Add(threeApps, 0, 0);
-            quickLayout.Controls.Add(keyButton, 1, 0);
-            quickBar.Controls.Add(quickLayout);
+            quickBar.Controls.Add(threeApps, 0, 0);
+            quickBar.Controls.Add(keyButton, 1, 0);
             Controls.Add(quickBar);
 
             InitializeProductSelection();
@@ -592,7 +599,24 @@ namespace OfficeInstaller
             AcceptButton = _saveButton.Enabled ? _saveButton : once;
             CancelButton = cancel;
 
-            Shown += delegate { FitWindow(); StartVersionLookup(); StartPackageScan(); };
+            Shown += delegate
+            {
+                ApplyDpiSizes();
+                FitWindow();
+                StartVersionLookup();
+                StartPackageScan();
+            };
+            ResizeEnd += delegate
+            {
+                _userSized = true;
+                LayoutTable();
+            };
+            DpiChanged += delegate
+            {
+                _userSized = false;
+                ApplyDpiSizes();
+                ScheduleFitWindow();
+            };
         }
     }
 }

@@ -564,7 +564,82 @@ namespace OfficeInstaller
             BeginInvoke(new Action(FitWindow));
         }
 
-        /// <summary>Grows the dialog to fit its rows, capped by the screen.</summary>
+        /// <summary>
+        /// Applies font/DPI-derived sizes after the form is created. Doing this
+        /// in Shown (instead of the constructor) keeps it correct when the
+        /// process reports a different DPI than the one used for layout.
+        /// </summary>
+        private void ApplyDpiSizes()
+        {
+            float scale = Math.Max(1f, DpiHelper.GetSystemDpi() / 96f);
+            if (DeviceDpi > 0 && DeviceDpi / 96f > scale)
+            {
+                scale = DeviceDpi / 96f;
+            }
+
+            int Scale(int value)
+            {
+                return (int)Math.Round(value * scale);
+            }
+
+            _product.MinimumSize = new Size(Scale(480), 0);
+            _language.MinimumSize = new Size(Scale(300), 0);
+            _extraLanguages.MinimumSize = new Size(Scale(420), 0);
+            _components.MinimumSize = new Size(Scale(420), 0);
+            _version.Width = Scale(220);
+            _visioEdition.Width = Scale(150);
+            _projectEdition.Width = Scale(150);
+            _kmsHost.Width = Scale(240);
+            _kmsPort.Width = Scale(80);
+            _productKey.Width = Scale(380);
+            _keyStatus.MaximumSize = new Size(Scale(350), 0);
+
+            // Whole rows only: a partial last row looks like clipped text.
+            _extraLanguages.Height = Math.Max(Scale(90),
+                _extraLanguages.ItemHeight * 6 + 2);
+            _components.Height = Math.Max(Scale(90),
+                _components.ItemHeight * 5 + 2);
+
+            _extraLanguages.ColumnWidth = MeasureColumnWidth(
+                _extraLanguages, LanguageCatalog.All, Scale(200));
+            _components.ColumnWidth = MeasureColumnWidth(
+                _components, AllComponents, Scale(120));
+        }
+
+        /// <summary>Fits the settings table to the scrollable area.</summary>
+        private void LayoutTable()
+        {
+            if (_table == null || _table.IsDisposed ||
+                _scroll == null || _scroll.IsDisposed)
+            {
+                return;
+            }
+
+            int available = _scroll.ClientSize.Width;
+            if (available <= 0)
+            {
+                return;
+            }
+
+            int minimum = _table.GetPreferredSize(new Size(0, 0)).Width;
+            int width = Math.Max(available, minimum);
+            if (_table.Width != width)
+            {
+                _table.Width = width;
+            }
+
+            int height = _table.GetPreferredSize(new Size(width, 0)).Height;
+            if (_table.Height != height)
+            {
+                _table.Height = height;
+            }
+        }
+
+        /// <summary>
+        /// Grows the dialog to fit its rows and controls, capped by 90% of the
+        /// current monitor's working area. Width is only grown automatically
+        /// unless the user has resized the window themselves.
+        /// </summary>
         private void FitWindow()
         {
             if (_table == null || _table.IsDisposed ||
@@ -573,21 +648,42 @@ namespace OfficeInstaller
                 return;
             }
 
-            int width = ClientSize.Width;
-            int content = _table.GetPreferredSize(new Size(width, 0)).Height;
-            int desired = content + 52 + (_quickBar == null ? 0 : _quickBar.Height);
-            int max;
+            LayoutTable();
+
+            Rectangle work;
             try
             {
-                max = Screen.FromControl(this).WorkingArea.Height - 40;
+                work = Screen.FromControl(this).WorkingArea;
             }
             catch
             {
-                max = 900;
+                work = new Rectangle(0, 0, 1024, 768);
             }
-            int height = Math.Max(320, Math.Min(desired, max));
 
-            if (ClientSize.Height != height)
+            int chromeWidth = Math.Max(0, Width - ClientSize.Width);
+            int chromeHeight = Math.Max(0, Height - ClientSize.Height);
+            int scrollbar = SystemInformation.VerticalScrollBarWidth + 2;
+
+            int preferredWidth = _table.GetPreferredSize(new Size(0, 0)).Width + scrollbar;
+            int maxWidth = Math.Max(480, (int)(work.Width * 0.9) - chromeWidth);
+            int width = _userSized
+                ? ClientSize.Width
+                : Math.Max(ClientSize.Width, preferredWidth);
+            width = Math.Max(MinimumSize.Width, Math.Min(width, maxWidth));
+
+            // Reserve the same width the scroll panel will get for the table.
+            int tableWidth = Math.Max(width - scrollbar,
+                _table.GetPreferredSize(new Size(0, 0)).Width);
+            _table.Width = tableWidth;
+            _table.Height = _table.GetPreferredSize(new Size(tableWidth, 0)).Height;
+
+            int content = _table.Height;
+            int quick = _quickBar == null ? 0 : _quickBar.PreferredSize.Height;
+            int buttons = _buttons == null ? 0 : _buttons.PreferredSize.Height;
+            int maxHeight = Math.Max(320, (int)(work.Height * 0.9) - chromeHeight);
+            int height = Math.Max(320, Math.Min(content + quick + buttons, maxHeight));
+
+            if (ClientSize.Width != width || ClientSize.Height != height)
             {
                 ClientSize = new Size(width, height);
             }

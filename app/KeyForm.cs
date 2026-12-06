@@ -44,14 +44,15 @@ namespace OfficeInstaller
 
             _key = new TextBox();
             _key.Location = new Point(18, 42);
-            _key.Width = 524;
+            _key.Width = ClientSize.Width - 36;
+            _key.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             _key.Font = new Font("Consolas", 10.5F, FontStyle.Regular);
             _key.MaxLength = ProductKeyFormat.FormattedLength;
             _key.TextChanged += delegate { Reformat(); };
 
             _status = new Label();
             _status.Location = new Point(18, 76);
-            _status.Size = new Size(524, 74);
+            _status.Size = new Size(ClientSize.Width - 36, 74);
             _status.Text = "请输入 25 位产品密钥。";
 
             _redeem = new LinkLabel();
@@ -63,21 +64,26 @@ namespace OfficeInstaller
 
             Button cancel = new Button();
             cancel.Text = "取消";
-            cancel.Width = 90;
-            cancel.Height = 28;
+            cancel.AutoSize = true;
+            cancel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            cancel.Padding = new Padding(14, 3, 14, 3);
+            cancel.Margin = new Padding(6, 0, 0, 0);
             cancel.DialogResult = DialogResult.Cancel;
 
             _ok = new Button();
             _ok.Text = "使用此密钥";
-            _ok.Width = 110;
-            _ok.Height = 28;
+            _ok.AutoSize = true;
+            _ok.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _ok.Padding = new Padding(14, 3, 14, 3);
+            _ok.Margin = new Padding(6, 0, 0, 0);
             _ok.Enabled = false;
             _ok.Click += delegate { AcceptKey(); };
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();
             buttons.Dock = DockStyle.Bottom;
+            buttons.AutoSize = true;
+            buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttons.FlowDirection = FlowDirection.RightToLeft;
-            buttons.Height = 46;
             buttons.Padding = new Padding(10, 8, 10, 8);
             buttons.Controls.Add(cancel);
             buttons.Controls.Add(_ok);
@@ -101,6 +107,7 @@ namespace OfficeInstaller
             }
 
             UpdateStatus();
+            Shown += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 252)); };
         }
 
         /// <summary>Uppercases, drops invalid characters and inserts dashes while typing.</summary>
