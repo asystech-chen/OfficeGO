@@ -75,6 +75,7 @@ namespace OfficeInstaller
         private readonly Button _predownload;
         private TableLayoutPanel _quickBar;
         private bool _userSized;
+        private float _dpiScale = 1f;
 
         private static readonly string[] AllComponents =
         {
@@ -145,7 +146,7 @@ namespace OfficeInstaller
             table.AutoSize = false;
             table.ColumnCount = 2;
             table.Padding = new Padding(14, 12, 14, 8);
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
             int row = 0;
@@ -194,7 +195,7 @@ namespace OfficeInstaller
 
             // 4. Concrete product, filtered by the selected type.
             _product = NewCombo(true);
-            _product.MinimumSize = new Size(520, 0);
+            _product.Width = 520;
             _product.MaxDropDownItems = 20;
             _product.DropDownHeight = 360;
             _product.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
@@ -220,7 +221,7 @@ namespace OfficeInstaller
             AddRow(table, ref row, "更新通道", _channel);
 
             _language = NewCombo(false);
-            _language.MinimumSize = new Size(300, 0);
+            _language.Width = 360;
             _language.Items.AddRange(LanguageCatalog.All.ToArray());
             LanguageEntry primaryLanguage = LanguageCatalog.Find(source.Languages[0]);
             if (primaryLanguage == null)
@@ -233,12 +234,11 @@ namespace OfficeInstaller
 
             _extraLanguages = new CheckedListBox();
             _extraLanguages.CheckOnClick = true;
-            // Single column: long localized names stay readable instead of
-            // being clipped at the edge of a multi-column grid.
-            _extraLanguages.MultiColumn = false;
+            _extraLanguages.MultiColumn = true;
+            _extraLanguages.ColumnWidth = 220;
             _extraLanguages.IntegralHeight = false;
-            _extraLanguages.MinimumSize = new Size(420, 0);
-            _extraLanguages.Height = 140;
+            _extraLanguages.Width = 520;
+            _extraLanguages.Height = 100;
             foreach (LanguageEntry entry in LanguageCatalog.All)
             {
                 bool selected = false;
@@ -323,7 +323,7 @@ namespace OfficeInstaller
             _components.MultiColumn = true;
             _components.ColumnWidth = 130;
             _components.IntegralHeight = false;
-            _components.MinimumSize = new Size(420, 0);
+            _components.Width = 520;
             _components.Height = 100;
             _componentsRow = row;
             AddRow(table, ref row, "组件（勾选=安装）", _components);
@@ -470,7 +470,7 @@ namespace OfficeInstaller
 
             FlowLayoutPanel keyStatusPanel = new FlowLayoutPanel();
             keyStatusPanel.AutoSize = true;
-            keyStatusPanel.WrapContents = false;
+            keyStatusPanel.WrapContents = true;
             keyStatusPanel.Controls.Add(_keyStatus);
             keyStatusPanel.Controls.Add(_redeemLink);
             AddRow(table, ref row, "密钥状态", keyStatusPanel);
@@ -488,8 +488,7 @@ namespace OfficeInstaller
             FlowLayoutPanel buttons = new FlowLayoutPanel();
             _buttons = buttons;
             buttons.Dock = DockStyle.Bottom;
-            buttons.AutoSize = true;
-            buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            buttons.Height = 48;
             buttons.FlowDirection = FlowDirection.RightToLeft;
             buttons.WrapContents = true;
             buttons.Padding = new Padding(10, 8, 10, 8);
@@ -610,6 +609,10 @@ namespace OfficeInstaller
             {
                 _userSized = true;
                 LayoutTable();
+                if (_scroll != null)
+                {
+                    _scroll.HorizontalScroll.Value = 0;
+                }
             };
             DpiChanged += delegate
             {

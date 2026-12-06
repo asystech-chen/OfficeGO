@@ -577,15 +577,26 @@ namespace OfficeInstaller
                 scale = DeviceDpi / 96f;
             }
 
+            _dpiScale = scale;
             int Scale(int value)
             {
                 return (int)Math.Round(value * scale);
             }
 
-            _product.MinimumSize = new Size(Scale(480), 0);
-            _language.MinimumSize = new Size(Scale(300), 0);
-            _extraLanguages.MinimumSize = new Size(Scale(420), 0);
-            _components.MinimumSize = new Size(Scale(420), 0);
+            _table.ColumnStyles[0].Width = Scale(180);
+
+            // Keep controls at their designed widths (scaled); stretching every
+            // field to the window width left large empty areas.
+            _product.Width = Scale(480);
+            _language.Width = Scale(360);
+            _extraLanguages.Width = Scale(480);
+            _components.Width = Scale(480);
+            _platform.Width = Scale(360);
+            _arch.Width = Scale(360);
+            _kind.Width = Scale(360);
+            _type.Width = Scale(360);
+            _channel.Width = Scale(360);
+            _downloadMode.Width = Scale(360);
             _version.Width = Scale(220);
             _visioEdition.Width = Scale(150);
             _projectEdition.Width = Scale(150);
@@ -594,16 +605,85 @@ namespace OfficeInstaller
             _productKey.Width = Scale(380);
             _keyStatus.MaximumSize = new Size(Scale(350), 0);
 
+            // Mixed rows (KMS host/port, version + status + button) would
+            // otherwise define a much wider column than the other controls.
+            foreach (Control child in _table.Controls)
+            {
+                if (_table.GetColumn(child) == 1 && child is FlowLayoutPanel)
+                {
+                    child.MaximumSize = new Size(Scale(480), 0);
+                }
+            }
+
+            // Only the language label is long; let it wrap inside the fixed
+            // 180px label column instead of widening the whole column.
+            foreach (Control child in _table.Controls)
+            {
+                if (_table.GetColumn(child) == 0 && child is Label)
+                {
+                    child.MaximumSize = new Size(Scale(168), 0);
+                }
+            }
+
             // Whole rows only: a partial last row looks like clipped text.
             _extraLanguages.Height = Math.Max(Scale(90),
                 _extraLanguages.ItemHeight * 6 + 2);
-            _components.Height = Math.Max(Scale(90),
-                _components.ItemHeight * 5 + 2);
+            _components.Height = Math.Max(Scale(80),
+                _components.ItemHeight * 4 + 2);
 
             _extraLanguages.ColumnWidth = MeasureColumnWidth(
                 _extraLanguages, LanguageCatalog.All, Scale(200));
             _components.ColumnWidth = MeasureColumnWidth(
                 _components, AllComponents, Scale(120));
+        }
+
+        /// <summary>
+        /// Compact width from the fixed control widths. List controls report
+        /// their total multi-column preferred width, which must not widen the
+        /// dialog, so width (not PreferredSize) is used for them.
+        /// </summary>
+        private int CompactTableWidth()
+        {
+            if (_table == null)
+            {
+                return 0;
+            }
+
+            int left = (int)_table.ColumnStyles[0].Width;
+            int right = 0;
+            foreach (Control child in _table.Controls)
+            {
+                if (_table.GetColumn(child) != 1)
+                {
+                    continue;
+                }
+                int width = child.Width;
+                if (child is FlowLayoutPanel && child.AutoSize)
+                {
+                    width = Math.Max(width, child.PreferredSize.Width);
+                }
+                if (width > right)
+                {
+                    right = width;
+                }
+            }
+            return left + right + _table.Padding.Horizontal;
+        }
+
+        /// <summary>
+        /// Bottom bar height from its preferred (possibly wrapped) size. A
+        /// docked AutoSize FlowLayoutPanel clips the last pixel row on some
+        /// WinForms/Wine combinations, so size it explicitly.
+        /// </summary>
+        private void LayoutButtons(int width)
+        {
+            if (_buttons == null || _buttons.IsDisposed || width <= 0)
+            {
+                return;
+            }
+            int minimum = (int)Math.Round(48 * _dpiScale);
+            int height = _buttons.GetPreferredSize(new Size(width, 0)).Height;
+            _buttons.Height = Math.Max(minimum, height);
         }
 
         /// <summary>Fits the settings table to the scrollable area.</summary>
@@ -621,8 +701,10 @@ namespace OfficeInstaller
                 return;
             }
 
-            int minimum = _table.GetPreferredSize(new Size(0, 0)).Width;
-            int width = Math.Max(available, minimum);
+            // Keep the table compact; when the window is narrower than the
+            // content, the scroll panel shows a horizontal scrollbar instead
+            // of squeezing the label column.
+            int width = CompactTableWidth();
             if (_table.Width != width)
             {
                 _table.Width = width;
@@ -633,6 +715,10 @@ namespace OfficeInstaller
             {
                 _table.Height = height;
             }
+
+            // Make the horizontal extent explicit; otherwise a narrow window
+            // clips the right side without offering a scrollbar.
+            _scroll.AutoScrollMinSize = new Size(width, 0);
         }
 
         /// <summary>
@@ -664,22 +750,19 @@ namespace OfficeInstaller
             int chromeHeight = Math.Max(0, Height - ClientSize.Height);
             int scrollbar = SystemInformation.VerticalScrollBarWidth + 2;
 
-            int preferredWidth = _table.GetPreferredSize(new Size(0, 0)).Width + scrollbar;
+            int preferredWidth = CompactTableWidth() + scrollbar;
             int maxWidth = Math.Max(480, (int)(work.Width * 0.9) - chromeWidth);
-            int width = _userSized
-                ? ClientSize.Width
-                : Math.Max(ClientSize.Width, preferredWidth);
+            int width = _userSized ? ClientSize.Width : preferredWidth;
             width = Math.Max(MinimumSize.Width, Math.Min(width, maxWidth));
 
-            // Reserve the same width the scroll panel will get for the table.
-            int tableWidth = Math.Max(width - scrollbar,
-                _table.GetPreferredSize(new Size(0, 0)).Width);
+            int tableWidth = CompactTableWidth();
             _table.Width = tableWidth;
             _table.Height = _table.GetPreferredSize(new Size(tableWidth, 0)).Height;
 
+            LayoutButtons(width);
             int content = _table.Height;
             int quick = _quickBar == null ? 0 : _quickBar.PreferredSize.Height;
-            int buttons = _buttons == null ? 0 : _buttons.PreferredSize.Height;
+            int buttons = _buttons == null ? 0 : _buttons.Height;
             int maxHeight = Math.Max(320, (int)(work.Height * 0.9) - chromeHeight);
             int height = Math.Max(320, Math.Min(content + quick + buttons, maxHeight));
 
