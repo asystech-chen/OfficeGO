@@ -597,6 +597,8 @@ namespace OfficeInstaller
             _version.Width = Scale(220);
             _visioEdition.Width = Scale(150);
             _projectEdition.Width = Scale(150);
+            _visioKey.Width = Scale(240);
+            _projectKey.Width = Scale(240);
             _kmsHost.Width = Scale(240);
             _kmsPort.Width = Scale(80);
             _productKey.Width = Scale(380);

@@ -26,6 +26,7 @@ namespace OfficeInstaller.Tests
             Run("下载模式与优先级", TestDownloadMode);
             Run("Visio / Project 支持", TestVisioProject);
             Run("单独安装 Visio / Project", TestStandaloneAddons);
+            Run("多产品密钥", TestMultiProductKeys);
             Run("宽松配置回退", TestLenientConfig);
             Run("大小写不敏感", TestCaseInsensitiveIni);
             Run("在线安装参数", TestStreamingArgs);
@@ -739,6 +740,73 @@ namespace OfficeInstaller.Tests
             Equal(2, ids.Count);
             Equal("VisioPro2024Volume", ids[0]);
             Equal("ProjectStd2024Volume", ids[1]);
+        }
+
+        private static void TestMultiProductKeys()
+        {
+            string mainKey = "XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB";
+            string visioKey = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
+            string projectKey = "XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99";
+
+            InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.InstallVisio = true;
+            cfg.InstallProject = true;
+            cfg.ActivationProductKey = mainKey;
+            cfg.VisioProductKey = visioKey;
+            cfg.ProjectProductKey = projectKey;
+            cfg.Normalize();
+            List<string> keys = cfg.EffectiveActivationKeys();
+            Equal(3, keys.Count);
+            Equal(mainKey, keys[0]);
+            Equal(visioKey, keys[1]);
+            Equal(projectKey, keys[2]);
+
+            // 未安装 Visio 时不使用 Visio 密钥。
+            cfg.InstallVisio = false;
+            Equal(2, cfg.EffectiveActivationKeys().Count);
+
+            // 保存后加密写入 3 个密钥，读回一致。
+            cfg.SaveProductKey = true;
+            cfg.InstallVisio = true;
+            string ini = IniWriter.Build(cfg);
+            True(ini.IndexOf(mainKey, StringComparison.Ordinal) < 0, "主密钥不应明文写入");
+            True(ini.IndexOf(visioKey, StringComparison.Ordinal) < 0, "Visio 密钥不应明文写入");
+            True(ini.IndexOf(projectKey, StringComparison.Ordinal) < 0, "Project 密钥不应明文写入");
+            string path = Path.Combine(NewTempDir(), "multi-key.ini");
+            File.WriteAllText(path, ini);
+            InstallConfig loaded = InstallConfig.Load(path, new CommandLine());
+            Equal(3, loaded.EffectiveActivationKeys().Count);
+            Equal(mainKey, loaded.ActivationProductKey);
+            Equal(visioKey, loaded.VisioProductKey);
+            Equal(projectKey, loaded.ProjectProductKey);
+
+            // 单独安装 Visio 时，Visio 密钥提升为主产品密钥。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.ActivationProductKey = mainKey;
+            cfg.InstallVisio = true;
+            cfg.VisioProductKey = visioKey;
+            cfg.PromoteAddonsToStandalone();
+            Equal("VisioPro2024Volume", cfg.Product);
+            Equal(visioKey, cfg.ActivationProductKey);
+            Equal(string.Empty, cfg.VisioProductKey);
+            Equal(1, cfg.EffectiveActivationKeys().Count);
+
+            // 同一密钥重复填写只交给 OSPP 一次。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.InstallVisio = true;
+            cfg.ActivationProductKey = mainKey;
+            cfg.VisioProductKey = mainKey;
+            Equal(1, cfg.EffectiveActivationKeys().Count);
+
+            // 绑定型附加项密钥应被忽略并提示。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.VisioProductKey = "9GNC3-92HJP-FG7D7-PR6WR-37DYT";
+            cfg.Normalize();
+            Equal(string.Empty, cfg.VisioProductKey);
+            True(cfg.Warnings.Count > 0, "绑定型附加项密钥应产生提示");
         }
 
         private static void TestLtscDetection()

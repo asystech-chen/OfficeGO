@@ -65,6 +65,22 @@ namespace OfficeInstaller.Core
             {
                 sb.AppendLine("ProductKey=");
             }
+            if (cfg.SaveProductKey && !string.IsNullOrEmpty(cfg.VisioProductKey))
+            {
+                sb.AppendLine("VisioProductKey=" + SecretProtector.Protect(cfg.VisioProductKey));
+            }
+            else
+            {
+                sb.AppendLine("VisioProductKey=");
+            }
+            if (cfg.SaveProductKey && !string.IsNullOrEmpty(cfg.ProjectProductKey))
+            {
+                sb.AppendLine("ProjectProductKey=" + SecretProtector.Protect(cfg.ProjectProductKey));
+            }
+            else
+            {
+                sb.AppendLine("ProjectProductKey=");
+            }
             sb.AppendLine("FailOnActivationError=" + Bool(cfg.FailOnActivationError));
             sb.AppendLine();
             sb.AppendLine("[ui]");

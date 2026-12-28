@@ -85,28 +85,46 @@ namespace OfficeInstaller
             _productKey.Text = key;
         }
 
-        /// <summary>Uppercases, filters and inserts dashes while the user types.</summary>
-        private void ReformatProductKey()
+        private TextBox NewKeyBox(string value, string cue)
         {
-            if (_formattingKey)
+            TextBox box = NewText(value);
+            box.Width = 240;
+            box.Font = new Font("Consolas", 10.5F, FontStyle.Regular);
+            box.MaxLength = ProductKeyFormat.FormattedLength;
+            box.Margin = new Padding(8, 3, 0, 3);
+            box.HandleCreated += delegate
+            {
+                SendMessage(box.Handle, EmSetCueBanner, new IntPtr(1), cue);
+            };
+            box.TextChanged += delegate { ReformatKeyBox(box); };
+            return box;
+        }
+
+        /// <summary>Uppercases, filters and inserts dashes while the user types.</summary>
+        private void ReformatKeyBox(TextBox box)
+        {
+            if (_formattingKey || box == null)
             {
                 return;
             }
             _formattingKey = true;
             try
             {
-                int caret = _productKey.SelectionStart;
+                int caret = box.SelectionStart;
                 int newCaret;
                 bool hadInvalid;
                 bool hadOverflow;
                 string formatted = ProductKeyFormat.Format(
-                    _productKey.Text, caret, out newCaret, out hadInvalid, out hadOverflow);
-                if (formatted != _productKey.Text)
+                    box.Text, caret, out newCaret, out hadInvalid, out hadOverflow);
+                if (formatted != box.Text)
                 {
-                    _productKey.Text = formatted;
-                    _productKey.SelectionStart = Math.Min(newCaret, formatted.Length);
+                    box.Text = formatted;
+                    box.SelectionStart = Math.Min(newCaret, formatted.Length);
                 }
-                UpdateKeyStatus();
+                if (box == _productKey)
+                {
+                    UpdateKeyStatus();
+                }
             }
             finally
             {
@@ -155,10 +173,21 @@ namespace OfficeInstaller
             }
         }
 
-        /// <summary>Blocks the OK path when the key box is malformed.</summary>
+        /// <summary>Blocks the OK path when any visible key box is malformed.</summary>
         private bool ValidateProductKey()
         {
-            string text = _productKey == null ? string.Empty : _productKey.Text;
+            return ValidateKeyBox(_productKey, "产品密钥", true) &&
+                   ValidateKeyBox(_visioKey, "Visio 密钥", _visioAvailable) &&
+                   ValidateKeyBox(_projectKey, "Project 密钥", _projectAvailable);
+        }
+
+        private bool ValidateKeyBox(TextBox box, string label, bool available)
+        {
+            if (box == null || !available)
+            {
+                return true;
+            }
+            string text = box.Text;
             if (string.IsNullOrWhiteSpace(text))
             {
                 return true;
@@ -182,8 +211,8 @@ namespace OfficeInstaller
             {
                 return true;
             }
-            MessageBox.Show(this, error, "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            _productKey.Focus();
+            MessageBox.Show(this, error, label, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            box.Focus();
             return false;
         }
 

@@ -46,13 +46,13 @@ namespace OfficeInstaller
             bool isVolume = ActivationRules.IsLtsc(productIds)
                 || (productIds.Count == 0 && ActivationRules.IsLtscEditionText(status));
 
-            string key = (cfg.ActivationProductKey ?? string.Empty).Trim();
-            bool hasKey = key.Length > 0;
+            List<string> keys = cfg.EffectiveActivationKeys();
+            bool hasKey = keys.Count > 0;
             bool hasHost = !string.IsNullOrWhiteSpace(cfg.KmsHost);
 
             if (!isVolume)
             {
-                return TryActivateRetail(cfg, ospp, productIds, key, hasKey, log);
+                return TryActivateRetail(cfg, ospp, productIds, keys, hasKey, log);
             }
 
             if (!hasKey && !hasHost)
@@ -61,7 +61,7 @@ namespace OfficeInstaller
                 return true;
             }
 
-            if (hasKey)
+            foreach (string key in keys)
             {
                 log.Info("安装产品密钥: " + ActivationRules.MaskKey(key));
                 RunOspp(ospp, "/inpkey:" + key, log);
@@ -102,7 +102,7 @@ namespace OfficeInstaller
         /// Account-bound / subscription licenses must be redeemed by signing in.
         /// </summary>
         private static bool TryActivateRetail(
-            InstallConfig cfg, string ospp, List<string> productIds, string key, bool hasKey, Logger log)
+            InstallConfig cfg, string ospp, List<string> productIds, List<string> keys, bool hasKey, Logger log)
         {
             if (!hasKey)
             {
@@ -117,14 +117,24 @@ namespace OfficeInstaller
                 return true;
             }
 
-            if (!ActivationRules.LooksLikeProductKey(key))
+            bool applied = false;
+            foreach (string key in keys)
             {
-                log.Warn("产品密钥格式不正确（应为 25 位，5 组）：" + ActivationRules.MaskKey(key));
+                if (!ActivationRules.LooksLikeProductKey(key))
+                {
+                    log.Warn("产品密钥格式不正确（应为 25 位，5 组）：" + ActivationRules.MaskKey(key));
+                    continue;
+                }
+
+                log.Info("安装零售产品密钥: " + ActivationRules.MaskKey(key));
+                RunOspp(ospp, "/inpkey:" + key, log);
+                applied = true;
+            }
+            if (!applied)
+            {
                 return true;
             }
 
-            log.Info("安装零售产品密钥: " + ActivationRules.MaskKey(key));
-            RunOspp(ospp, "/inpkey:" + key, log);
             string actOutput = RunOspp(ospp, "/act", log);
             string after = RunOspp(ospp, "/dstatus", log);
 
