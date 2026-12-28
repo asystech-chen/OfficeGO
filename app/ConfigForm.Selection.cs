@@ -523,12 +523,9 @@ namespace OfficeInstaller
 
         private void UpdateAddonRows()
         {
-            string type = SelectedType();
             string productId = CurrentProductId();
 
-            bool microsoft365 = string.Equals(type, ProductCatalog.TypeMicrosoft365, StringComparison.OrdinalIgnoreCase);
-            bool mondo = string.Equals(type, ProductCatalog.TypeMondo, StringComparison.OrdinalIgnoreCase);
-            bool available = !microsoft365 && !mondo;
+            bool available = AddonsSupportedByType();
 
             bool visio = available && !StartsWith(productId, "visio");
             bool project = available && !StartsWith(productId, "project");
@@ -633,8 +630,9 @@ namespace OfficeInstaller
 
             _extraLanguages.ColumnWidth = MeasureColumnWidth(
                 _extraLanguages, LanguageCatalog.All, Scale(200));
-            _components.ColumnWidth = MeasureColumnWidth(
-                _components, AllComponents, Scale(120));
+            _components.ColumnWidth = Math.Max(
+                MeasureColumnWidth(_components, AllComponents, Scale(120)),
+                MeasureColumnWidth(_components, new[] { OnlyAddonsOption }, Scale(120)));
         }
 
         /// <summary>

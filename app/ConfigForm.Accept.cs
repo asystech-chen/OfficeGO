@@ -112,13 +112,20 @@ namespace OfficeInstaller
             {
                 foreach (object item in _components.CheckedItems)
                 {
-                    config.SingleApps.Add(item.ToString());
+                    if (!IsOnlyAddonsOption(item))
+                    {
+                        config.SingleApps.Add(item.ToString());
+                    }
                 }
             }
             else
             {
                 foreach (object item in _components.Items)
                 {
+                    if (IsOnlyAddonsOption(item))
+                    {
+                        continue;
+                    }
                     if (!_components.CheckedItems.Contains(item))
                     {
                         config.ExcludedApps.Add(item.ToString());
@@ -134,7 +141,7 @@ namespace OfficeInstaller
             // 上面的套件组件一个都没勾时，若勾了 Visio / Project，就把它们作为
             // 独立产品安装（不附带主套件）。把其中一个提升为主产品，其余仍按
             // 附带项处理。
-            bool noComponents = _components.Items.Count > 0 && _components.CheckedItems.Count == 0;
+            bool noComponents = HasRealComponentItem() && !AnyRealComponentChecked();
             if (noComponents)
             {
                 config.PromoteAddonsToStandalone();

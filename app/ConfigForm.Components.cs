@@ -17,7 +17,9 @@ namespace OfficeInstaller
         private void RebuildComponents(List<string> excluded)
         {
             ProductEntry entry = CurrentProduct();
-            _components.ColumnWidth = MeasureColumnWidth(_components, AllComponents, 120);
+            _components.ColumnWidth = Math.Max(
+                MeasureColumnWidth(_components, AllComponents, 120),
+                MeasureColumnWidth(_components, new[] { OnlyAddonsOption }, 120));
             if (entry != null && entry.IsSingle)
             {
                 string[] singleApps = entry.Apps;
@@ -40,18 +42,35 @@ namespace OfficeInstaller
                     checkedSingle.Add(item.ToString());
                 }
 
+                bool showPseudo = ShouldShowOnlyAddonsOption(entry);
+                bool pseudoChecked = knownSingle.Contains(OnlyAddonsOption) &&
+                                     checkedSingle.Contains(OnlyAddonsOption);
                 _components.BeginUpdate();
                 try
                 {
+                    _updatingComponents = true;
                     _components.Items.Clear();
                     foreach (string app in singleApps)
                     {
-                        bool isChecked = knownSingle.Contains(app) ? checkedSingle.Contains(app) : true;
+                        bool isChecked;
+                        if (knownSingle.Contains(app) && !(pseudoChecked && !showPseudo))
+                        {
+                            isChecked = checkedSingle.Contains(app);
+                        }
+                        else
+                        {
+                            isChecked = true;
+                        }
                         _components.Items.Add(app, isChecked);
+                    }
+                    if (showPseudo)
+                    {
+                        _components.Items.Add(OnlyAddonsOption, pseudoChecked);
                     }
                 }
                 finally
                 {
+                    _updatingComponents = false;
                     _components.EndUpdate();
                 }
                 _components.Enabled = true;
@@ -81,14 +100,18 @@ namespace OfficeInstaller
                 checkedNow.Add(item.ToString());
             }
 
+            bool showPseudoOption = ShouldShowOnlyAddonsOption(entry);
+            bool pseudoWasChecked = known.Contains(OnlyAddonsOption) &&
+                                    checkedNow.Contains(OnlyAddonsOption);
             _components.BeginUpdate();
             try
             {
+                _updatingComponents = true;
                 _components.Items.Clear();
                 foreach (string app in apps)
                 {
                     bool isChecked;
-                    if (known.Contains(app))
+                    if (known.Contains(app) && !(pseudoWasChecked && !showPseudoOption))
                     {
                         // Keep what the user already chose for shared components.
                         isChecked = checkedNow.Contains(app);
@@ -99,9 +122,14 @@ namespace OfficeInstaller
                     }
                     _components.Items.Add(app, isChecked);
                 }
+                if (showPseudoOption)
+                {
+                    _components.Items.Add(OnlyAddonsOption, pseudoWasChecked);
+                }
             }
             finally
             {
+                _updatingComponents = false;
                 _components.EndUpdate();
             }
 
@@ -109,12 +137,104 @@ namespace OfficeInstaller
             if (locked)
             {
                 // A standalone product must always install its own app.
-                for (int i = 0; i < _components.Items.Count; i++)
+                _updatingComponents = true;
+                try
                 {
-                    _components.SetItemChecked(i, true);
+                    for (int i = 0; i < _components.Items.Count; i++)
+                    {
+                        _components.SetItemChecked(i, true);
+                    }
+                }
+                finally
+                {
+                    _updatingComponents = false;
                 }
             }
             _components.Enabled = !locked;
+        }
+
+        private void ComponentsItemCheck(object sender, ItemCheckEventArgs e)
+        {
+            if (_updatingComponents || e.NewValue != CheckState.Checked)
+            {
+                return;
+            }
+            bool pseudo = IsOnlyAddonsOption(_components.Items[e.Index]);
+            _updatingComponents = true;
+            try
+            {
+                for (int i = 0; i < _components.Items.Count; i++)
+                {
+                    if (i == e.Index)
+                    {
+                        continue;
+                    }
+                    bool otherPseudo = IsOnlyAddonsOption(_components.Items[i]);
+                    if ((pseudo || otherPseudo) && _components.GetItemChecked(i))
+                    {
+                        _components.SetItemChecked(i, false);
+                    }
+                }
+            }
+            finally
+            {
+                _updatingComponents = false;
+            }
+        }
+
+        private static bool IsOnlyAddonsOption(object item)
+        {
+            return item != null &&
+                   string.Equals(item.ToString(), OnlyAddonsOption, StringComparison.Ordinal);
+        }
+
+        private bool AddonsSupportedByType()
+        {
+            string type = SelectedType();
+            if (string.Equals(type, ProductCatalog.TypeMicrosoft365, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(type, ProductCatalog.TypeMondo, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private bool ShouldShowOnlyAddonsOption(ProductEntry entry)
+        {
+            if (entry != null && entry.LockApps)
+            {
+                return false;
+            }
+            if (!AddonsSupportedByType())
+            {
+                return false;
+            }
+            string productId = CurrentProductId();
+            return !StartsWith(productId, "visio") && !StartsWith(productId, "project");
+        }
+
+        private bool HasRealComponentItem()
+        {
+            foreach (object item in _components.Items)
+            {
+                if (!IsOnlyAddonsOption(item))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool AnyRealComponentChecked()
+        {
+            foreach (object item in _components.CheckedItems)
+            {
+                if (!IsOnlyAddonsOption(item))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private ProductEntry CurrentProduct()

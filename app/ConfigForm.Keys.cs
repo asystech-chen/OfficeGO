@@ -207,7 +207,7 @@ namespace OfficeInstaller
             {
                 return true;
             }
-            if (_components.CheckedItems.Count > 0)
+            if (AnyRealComponentChecked())
             {
                 return true;
             }
@@ -215,7 +215,16 @@ namespace OfficeInstaller
             {
                 return true;
             }
-            MessageBox.Show(this, "至少选择一个组件，或在下面勾选 Visio / Project。", "OfficeGO",
+            string message = "至少选择一个组件。";
+            foreach (object item in _components.Items)
+            {
+                if (IsOnlyAddonsOption(item))
+                {
+                    message = "至少选择一个组件，或勾选「只安装 Visio / Project」并在下方选择 Visio / Project。";
+                    break;
+                }
+            }
+            MessageBox.Show(this, message, "OfficeGO",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }

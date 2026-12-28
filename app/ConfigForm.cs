@@ -38,6 +38,7 @@ namespace OfficeInstaller
         }
 
         private const string CustomType = "自定义产品 ID…";
+        private const string OnlyAddonsOption = "只安装 Visio / Project";
 
         private readonly InstallConfig _source;
 
@@ -84,6 +85,7 @@ namespace OfficeInstaller
         };
 
         private bool _filtering;
+        private bool _updatingComponents;
         private bool _formattingKey;
         private bool _settingVersion;
         private bool _updatingLanguages;
@@ -328,6 +330,7 @@ namespace OfficeInstaller
             _components.IntegralHeight = false;
             _components.Width = 520;
             _components.Height = 100;
+            _components.ItemCheck += ComponentsItemCheck;
             _componentsRow = row;
             AddRow(table, ref row, "组件（勾选=安装）", _components);
 
