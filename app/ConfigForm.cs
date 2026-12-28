@@ -132,7 +132,6 @@ namespace OfficeInstaller
         private readonly ToolTip _packageTip;
         private readonly ToolTip _hintTip;
         private readonly ToolTip _balloonTip;
-        private bool _activationHintShown;
 
         public InstallConfig Result { get; private set; }
         public bool SaveOnly { get; private set; }
@@ -643,14 +642,6 @@ namespace OfficeInstaller
             tabs.TabPages.Add(installTab);
             tabs.TabPages.Add(activationTab);
             tabs.TabPages.Add(uninstallTab);
-            tabs.SelectedIndexChanged += delegate
-            {
-                if (tabs.SelectedTab == _activationTab && !_activationHintShown)
-                {
-                    _activationHintShown = true;
-                    BeginInvoke(new Action(ShowActivationHintBalloon));
-                }
-            };
             Controls.Add(tabs);
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();

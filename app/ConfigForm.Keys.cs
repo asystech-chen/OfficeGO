@@ -22,7 +22,6 @@ namespace OfficeInstaller
             _keyStatus.Text = "在这里输入或粘贴产品密钥，点击「添加密钥」加入列表后，再点击最下方「自动匹配适合的产品」。";
             _keyInput.Focus();
             _keyInput.SelectAll();
-            _activationHintShown = true;
             if (IsHandleCreated)
             {
                 BeginInvoke(new Action(delegate
