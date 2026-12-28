@@ -27,7 +27,7 @@ namespace OfficeInstaller
         public int State;
     }
 
-    internal static class OfficeUninstaller
+    internal static partial class OfficeUninstaller
     {
         internal sealed class Result
         {
@@ -59,7 +59,11 @@ namespace OfficeInstaller
             @"\Microsoft\Office\OfficeInventoryAgentFallBack",
             @"\Microsoft\Office\OfficeTelemetryAgentFallBack",
             @"\Microsoft\Office\OfficeInventoryAgentLogOn",
-            @"\Microsoft\Office\OfficeTelemetryAgentLogOn"
+            @"\Microsoft\Office\OfficeTelemetryAgentLogOn",
+            "Office Background Streaming",
+            @"\Microsoft\Office\Office Automatic Updates",
+            @"\Microsoft\Office\Office ClickToRun Service Monitor",
+            "Office Subscription Maintenance"
         };
 
         internal static string DescribeInstalled()
@@ -83,6 +87,7 @@ namespace OfficeInstaller
             List<string> problems = new List<string>();
 
             Report(progress, "检测已安装的 Office", "正在检测已安装的 Office…", 5, 1);
+            EnsureValidWIMetadata(log);
             string arpCommand = FindArpUninstallCommand();
             bool installed = IsC2RPresent() || !string.IsNullOrEmpty(arpCommand);
             log.Info("卸载检测: " + DescribeInstalled() + (installed ? "" : " (未检测到 C2R)"));
@@ -93,6 +98,16 @@ namespace OfficeInstaller
             {
                 int problemsBefore = problems.Count;
                 Report(progress, "卸载当前安装的 Office", "正在执行 OfficeClickToRun 卸载…", 10, 1);
+                // Stage 1 pre-uninstall cleanup, mirroring OffScrubC2R.vbs.
+                ClearShellIntegration(log);
+                KillOfficeProcesses(log);
+                KillOfficeProcessesByPath(log);
+                foreach (string task in C2RTasks)
+                {
+                    DeleteTask(task, log);
+                }
+                FixOseService(log);
+                List<KeyValuePair<string, string>> c2rPackages = ReadC2RPackageInfo();
                 // Unpin shortcuts while their targets are still valid.
                 DeleteShortcuts(log);
                 int exitCode = -1;
@@ -124,6 +139,13 @@ namespace OfficeInstaller
                         }
                     }
                 }
+                foreach (KeyValuePair<string, string> package in c2rPackages)
+                {
+                    RemoveC2RIntegration(package.Key, package.Value, log);
+                }
+                CleanAppVRegistry(log);
+                DeleteArpByProductCode(log);
+                StopMsiServer(log);
                 if (IsC2RPresent())
                 {
                     problems.Add("卸载后仍检测到 ClickToRun 注册表，可能未完全卸载或需要重启");
@@ -530,6 +552,7 @@ namespace OfficeInstaller
         private static void Cleanup(List<string> problems, Logger log, Result result)
         {
             KillOfficeProcesses(log);
+            KillOfficeProcessesByPath(log);
             StopService("ClickToRunSvc", log);
             StopService("OfficeSvc", log);
             foreach (string task in C2RTasks)
@@ -538,17 +561,31 @@ namespace OfficeInstaller
             }
 
             CleanLicenses(log);
+            CleanSspRegistry(log);
 
             DeleteClickToRunRegistry(log);
             DeleteArpEntries(log);
+            ClearShellIntegration(log);
+            RegWipe(log);
             DeleteShortcuts(log);
             DeleteFiles(log, problems);
 
             log.Info("彻底清理结束");
         }
 
+        private static readonly string[] HelperProcesses =
+        {
+            "appvshnotify", "integratedoffice", "integrator", "firstrun", "communicator",
+            "OneNoteM", "mavinject32", "perfboost", "roamingoffice", "officeclicktorun",
+            "officeondemand", "OfficeC2RClient"
+        };
+
         private static void KillOfficeProcesses(Logger log)
         {
+            foreach (string name in HelperProcesses)
+            {
+                KillProcessByName(name, log);
+            }
             foreach (string name in OfficeProcesses)
             {
                 try
@@ -591,9 +628,16 @@ namespace OfficeInstaller
 
         private static void CleanLicenses(Logger log)
         {
+            CleanLicensesFrom("SoftwareLicensingProduct", log, true);
+            // Win7 / legacy OSPP store; harmless to attempt on newer systems.
+            CleanLicensesFrom("OfficeSoftwareProtectionProduct", log, false);
+        }
+
+        private static void CleanLicensesFrom(string table, Logger log, bool warn)
+        {
             try
             {
-                string query = "SELECT ID, ProductKeyID FROM SoftwareLicensingProduct " +
+                string query = "SELECT ID, ProductKeyID FROM " + table + " " +
                                "WHERE ApplicationId = '0ff1ce15-a989-479d-af46-f275c6370663' " +
                                "AND PartialProductKey IS NOT NULL";
                 ManagementObjectSearcher searcher = new ManagementObjectSearcher(query);
@@ -618,7 +662,14 @@ namespace OfficeInstaller
             }
             catch (Exception ex)
             {
-                log.Warn("清理 SPP Office 许可证失败: " + ex.Message);
+                if (warn)
+                {
+                    log.Warn("清理 SPP Office 许可证失败: " + ex.Message);
+                }
+                else
+                {
+                    log.Debug("清理 OSPP Office 许可证跳过: " + ex.Message);
+                }
             }
         }
 
@@ -695,6 +746,7 @@ namespace OfficeInstaller
         {
             List<string> directories = new List<string>();
             List<string> files = new List<string>();
+            bool c2rFolders = false;
             foreach (string programFiles in new[]
             {
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -711,8 +763,16 @@ namespace OfficeInstaller
                 directories.Add(Path.Combine(office, "Office15"));
                 directories.Add(Path.Combine(office, "PackageManifests"));
                 directories.Add(Path.Combine(office, "PackageSunrisePolicies"));
+                directories.Add(Path.Combine(programFiles, "Microsoft Office 15"));
+                directories.Add(Path.Combine(programFiles, "Microsoft Office 16"));
                 files.Add(Path.Combine(office, "AppXManifest.xml"));
                 files.Add(Path.Combine(office, "FileSystemMetadata.xml"));
+                if (Directory.Exists(Path.Combine(programFiles, "Microsoft Office 15")) ||
+                    Directory.Exists(Path.Combine(programFiles, "Microsoft Office 16")) ||
+                    Directory.Exists(Path.Combine(office, "PackageManifests")))
+                {
+                    c2rFolders = true;
+                }
             }
             string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles);
             string commonX86 = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFilesX86);
@@ -723,6 +783,8 @@ namespace OfficeInstaller
             if (!string.IsNullOrEmpty(commonX86))
             {
                 directories.Add(Path.Combine(commonX86, "microsoft shared", "ClickToRun"));
+                directories.Add(Path.Combine(commonX86, "Microsoft Office 15"));
+                directories.Add(Path.Combine(commonX86, "Microsoft Office 16"));
             }
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -731,7 +793,26 @@ namespace OfficeInstaller
             directories.Add(Path.Combine(programData, "Microsoft", "Office", "ClickToRunPackageLocker"));
             directories.Add(Path.Combine(programData, "Microsoft", "Office", "Heartbeat"));
             directories.Add(Path.Combine(localAppData, "Microsoft", "Office", "Licenses"));
+            files.Add(Path.Combine(programData, "Microsoft", "Office", "FFPackageLocker"));
+            files.Add(Path.Combine(programData, "Microsoft", "Office", "FFStatePBLocker"));
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(userProfile))
+            {
+                directories.Add(Path.Combine(userProfile, "Microsoft Office"));
+                directories.Add(Path.Combine(userProfile, "Microsoft Office 15"));
+                directories.Add(Path.Combine(userProfile, "Microsoft Office 16"));
+            }
 
+            if (c2rFolders)
+            {
+                // Mirror FileWipe: Explorer can hold C2R files open, so close
+                // it and the MSI helper processes before deleting.
+                KillProcessByName("explorer", log);
+                KillProcessByName("msiexec", log);
+                KillProcessByName("ose", log);
+            }
+
+            List<string> emptyCandidates = new List<string>();
             foreach (string dir in directories)
             {
                 try
@@ -746,6 +827,7 @@ namespace OfficeInstaller
                 {
                     log.Warn("删除目录失败: " + dir + " | " + ex.Message);
                     problems.Add("无法删除目录 " + dir + "（可能被占用，请重启后重试）");
+                    ScheduleDeleteForReboot(dir, log);
                 }
             }
             foreach (string file in files)
@@ -756,13 +838,26 @@ namespace OfficeInstaller
                     {
                         File.Delete(file);
                         log.Info("删除文件: " + file);
+                        string parent = Path.GetDirectoryName(file);
+                        if (!string.IsNullOrEmpty(parent))
+                        {
+                            emptyCandidates.Add(parent);
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
                     log.Warn("删除文件失败: " + file + " | " + ex.Message);
+                    ScheduleDeleteForReboot(file, log);
                 }
             }
+
+            if (c2rFolders)
+            {
+                RestoreExplorer(log);
+            }
+
+            DeleteEmptyFolders(directories, emptyCandidates, log);
         }
 
         // IsC2R markers from OfficeScrubber's OffScrubC2R.vbs.
