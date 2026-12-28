@@ -227,6 +227,22 @@ namespace OfficeInstaller.Core
         /// Used by the stall watchdog to reconnect a thread when it falls
         /// below a third of what the link has already proven it can do.
         /// </summary>
+        public long BytesDownloaded()
+        {
+            lock (_gate)
+            {
+                return DoneLocked;
+            }
+        }
+
+        public double PeakSpeedBytesPerSecond()
+        {
+            lock (_gate)
+            {
+                return _peakSpeed;
+            }
+        }
+
         public long PeakShare(int workers)
         {
             lock (_gate)

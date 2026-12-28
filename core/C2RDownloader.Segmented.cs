@@ -19,10 +19,11 @@ namespace OfficeInstaller.Core
             int minSpeedKBps, int stallSeconds)
         {
             long size = file.ExpectedSize;
-            // Use a few large contiguous ranges instead of dozens of 32 MB
-            // ranges. Microsoft's CDN/proxy starts stalling after roughly
-            // 20 separate range requests on the same object.
-            int desiredChunks = Math.Max(1, threads);
+            // Two waves of chunks keep request count low (CDN/proxy starts
+            // stalling after roughly 20 separate range requests on the same
+            // object) while letting idle workers absorb a slow connection's
+            // remaining work instead of one huge straggler.
+            int desiredChunks = Math.Min(16, Math.Max(1, threads * 2));
             long chunkSize = (size + desiredChunks - 1) / desiredChunks;
             const long MinChunkBytes = 64L * 1024 * 1024;
             if (chunkSize < MinChunkBytes)
@@ -80,33 +81,109 @@ namespace OfficeInstaller.Core
 
             try
             {
-                int next = firstChunk - 1;
-                Task[] tasks = new Task[workers];
-
-                for (int w = 0; w < workers; w++)
+                // Adaptive rounds: when the aggregate throughput collapses,
+                // abandon the current connections and retry the unfinished
+                // chunks with fewer workers (fresh connections). Parts already
+                // on disk are resumed, so progress is kept.
+                for (int round = 0; round < 5; round++)
                 {
-                    // LongRunning gives each blocking segment worker its own
-                    // thread instead of relying on thread-pool injection.
-                    tasks[w] = Task.Factory.StartNew(delegate
+                    int roundWorkers = workers;
+                    state.Mode = roundWorkers + " 线程";
+                    int next = firstChunk - 1;
+                    CancellationTokenSource roundCts =
+                        CancellationTokenSource.CreateLinkedTokenSource(token);
+                    Task[] tasks = new Task[roundWorkers];
+
+                    for (int w = 0; w < roundWorkers; w++)
                     {
-                        while (true)
+                        // LongRunning gives each blocking segment worker its own
+                        // thread instead of relying on thread-pool injection.
+                        tasks[w] = Task.Factory.StartNew(delegate
                         {
-                            int index = System.Threading.Interlocked.Increment(ref next);
-                            if (index >= chunkCount)
+                            while (true)
                             {
-                                return;
+                                int index = System.Threading.Interlocked.Increment(ref next);
+                                if (index >= chunkCount)
+                                {
+                                    return;
+                                }
+
+                                long start = index * chunkSize;
+                                long end = Math.Min(size - 1, start + chunkSize - 1);
+                                parts[index] = PartPath(target, chunkSize, index);
+                                DownloadSegment(file, start, end, parts[index], index, log, state, writeGate,
+                                    roundCts.Token, minSpeedKBps, stallSeconds, roundWorkers);
                             }
+                        }, TaskCreationOptions.LongRunning);
+                    }
 
-                            long start = index * chunkSize;
-                            long end = Math.Min(size - 1, start + chunkSize - 1);
-                            parts[index] = PartPath(target, chunkSize, index);
-                            DownloadSegment(file, start, end, parts[index], index, log, state, writeGate, token,
-                                minSpeedKBps, stallSeconds, workers);
+                    bool slowAbort = false;
+                    long lastBytes = state.BytesDownloaded();
+                    DateTime lastAt = DateTime.UtcNow;
+                    int lowWindows = 0;
+                    double lastRate = 0;
+                    try
+                    {
+                        while (!Task.WaitAll(tasks, 500))
+                        {
+                            token.ThrowIfCancellationRequested();
+                            DateTime now = DateTime.UtcNow;
+                            double elapsed = (now - lastAt).TotalSeconds;
+                            if (elapsed < 5.0)
+                            {
+                                continue;
+                            }
+                            long doneNow = state.BytesDownloaded();
+                            double rate = (doneNow - lastBytes) / elapsed;
+                            lastRate = rate;
+                            lastBytes = doneNow;
+                            lastAt = now;
+
+                            double peak = state.PeakSpeedBytesPerSecond();
+                            double floor = Math.Max(256.0 * 1024.0, peak * 0.05);
+                            if (roundWorkers > 1 && peak >= 1024.0 * 1024.0 && rate < floor)
+                            {
+                                lowWindows++;
+                                if (lowWindows >= 2)
+                                {
+                                    slowAbort = true;
+                                    roundCts.Cancel();
+                                    break;
+                                }
+                            }
+                            else
+                            {
+                                lowWindows = 0;
+                            }
                         }
-                    }, TaskCreationOptions.LongRunning);
-                }
+                    }
+                    catch (AggregateException)
+                    {
+                        // A real segment failure: preserve the original path
+                        // (clean parts and fall back to single-thread).
+                        roundCts.Dispose();
+                        throw;
+                    }
 
-                Task.WaitAll(tasks);
+                    if (slowAbort)
+                    {
+                        try { Task.WaitAll(tasks); } catch { }
+                        roundCts.Dispose();
+                        if (token.IsCancellationRequested)
+                        {
+                            throw new OperationCanceledException(token);
+                        }
+                        int nextWorkers = Math.Max(1, roundWorkers / 2);
+                        log.Warn("分段总速度持续偏低（" + FormatSize((long)lastRate) + "/s），" +
+                                 "放弃当前连接并降并发重试: " + roundWorkers + " -> " + nextWorkers);
+                        workers = nextWorkers;
+                        continue;
+                    }
+
+                    roundCts.Dispose();
+                    Task.WaitAll(tasks);
+                    break;
+                }
 
                 long expectedRemaining = size - merged;
                 long totalParts = 0;
