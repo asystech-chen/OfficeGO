@@ -606,7 +606,7 @@ namespace OfficeInstaller
             AddRow(uninstallTable, ref uninstallRow, "彻底清理", _uninstallCleanButton);
 
             _uninstallAllCheck = new CheckBox();
-            _uninstallAllCheck.Text = "卸载全部 Office（含旧版 MSI/UWP 检测与清理）";
+            _uninstallAllCheck.Text = "清理所有版本的 Office（含旧版 MSI / UWP）";
             _uninstallAllCheck.AutoSize = true;
             AddRow(uninstallTable, ref uninstallRow, "全部卸载", _uninstallAllCheck);
 

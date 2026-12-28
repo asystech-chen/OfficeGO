@@ -12,12 +12,12 @@ namespace OfficeInstaller
         {
             string info = OfficeUninstaller.DescribeInstalled();
             bool runAll = _uninstallAllCheck != null && _uninstallAllCheck.Checked;
-            string title = runAll ? "卸载全部 Office" : (clean ? "强力卸载并清理残留" : "卸载当前安装的 Office");
+            string title = runAll ? "清理所有版本的 Office" : (clean ? "强力卸载并清理残留" : "卸载当前安装的 Office");
             string prompt;
             if (runAll)
             {
-                prompt = "已勾选「卸载全部 Office」，将执行 AIO 全量清理流程：" +
-                    "卸载 C2R、检测并卸载 MSI 版 Office 2003-2016、清理 UWP Office、许可证和相关残留。" +
+                prompt = "已勾选「清理所有版本的 Office」，将执行 AIO 全量清理流程：" +
+                    "清理 C2R、MSI 版 Office（2000/XP/2003/2007/2010/2013/2016）、UWP Store 版、许可证和相关残留。" +
                     "\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？";
             }
             else

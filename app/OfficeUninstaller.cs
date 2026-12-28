@@ -141,7 +141,7 @@ namespace OfficeInstaller
             Result result = new Result();
             List<string> problems = new List<string>();
 
-            log.Info("开始 AIO 全部 Office 清理（C# 实现，等价 OfficeScrubber ALL 流程）");
+            log.Info("开始清理所有版本的 Office（C2R / MSI / UWP，AIO 全量流程）");
 
             Result c2r = Run(false, log);
             if (!c2r.Success && IsC2RPresent())
@@ -290,12 +290,8 @@ namespace OfficeInstaller
             {
                 return false;
             }
-            int major;
-            if (!int.TryParse(version.Split('.')[0], out major) ||
-                (major != 11 && major != 12 && major != 14 && major != 15 && major != 16))
-            {
-                return false;
-            }
+            // Do not limit by major version: clean every MSI Office version
+            // (2000/XP/2003/2007/2010/2013/2016) that can be enumerated.
             string n = name.Trim().ToLowerInvariant();
             return n.Contains("microsoft office") ||
                    n.StartsWith("microsoft visio") ||
@@ -313,7 +309,7 @@ namespace OfficeInstaller
 
         private static void RemoveUwpOffice(Logger log)
         {
-            const string script = "Get-AppxPackage -Name 'Microsoft.Office.*' -ErrorAction SilentlyContinue | " +
+            const string script = "Get-AppxPackage -Name 'Microsoft.Office*' -ErrorAction SilentlyContinue | " +
                 "Remove-AppxPackage -ErrorAction SilentlyContinue; " +
                 "Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | " +
                 "Where-Object { $_.DisplayName -like 'Microsoft.Office*' } | " +
@@ -326,7 +322,7 @@ namespace OfficeInstaller
 
         private static void CleanLegacyOffice(List<string> problems, Logger log)
         {
-            string[] versions = { "11.0", "12.0", "14.0", "15.0", "16.0" };
+            string[] versions = { "9.0", "10.0", "11.0", "12.0", "14.0", "15.0", "16.0" };
             foreach (RegistryHive hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
             {
                 foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
@@ -353,7 +349,7 @@ namespace OfficeInstaller
             foreach (string baseDir in new[] { pf, pf86 })
             {
                 if (string.IsNullOrEmpty(baseDir)) continue;
-                foreach (string ver in new[] { "Office11", "Office12", "Office14", "Office15", "Office16" })
+                foreach (string ver in new[] { "Office9", "Office10", "Office11", "Office12", "Office14", "Office15", "Office16" })
                 {
                     dirs.Add(Path.Combine(baseDir, "Microsoft Office", ver));
                 }
@@ -361,7 +357,7 @@ namespace OfficeInstaller
             foreach (string baseDir in new[] { common, common86 })
             {
                 if (string.IsNullOrEmpty(baseDir)) continue;
-                foreach (string ver in new[] { "OFFICE11", "OFFICE12", "OFFICE14", "OFFICE15", "OFFICE16" })
+                foreach (string ver in new[] { "OFFICE9", "OFFICE10", "OFFICE11", "OFFICE12", "OFFICE14", "OFFICE15", "OFFICE16" })
                 {
                     dirs.Add(Path.Combine(baseDir, "Microsoft Shared", ver));
                 }

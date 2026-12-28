@@ -9,7 +9,7 @@ Office Click-to-Run 安装器（离线优先 / 在线兜底，单 exe）。
 - 可在当前目录生成离线包（目录可写时优先下到当前目录）；配置窗口提供「预下载离线包」按钮，下载完整个文件夹可直接拷走
 - INI 缺失或有问题时自动弹出配置窗口；可直接开始安装（仅本次生效），或生成自动安装配置文件（exe + ini，离线再带 Office 文件夹）
 - 支持导出微软 ODT 配置（configuration.xml）；不受 ODT 支持的配置项会在导出前逐条提示
-- 配置窗口「卸载」选项卡：正常卸载当前安装的 Office，或强力卸载并清理残留（注册表、缓存、许可证等）；可勾选「卸载全部 Office」执行 AIO 全量清理（C# 实现，不依赖 VBS）
+- 配置窗口「卸载」选项卡：正常卸载当前安装的 Office，或强力卸载并清理残留（注册表、缓存、许可证等）；可勾选「清理所有版本的 Office」执行 AIO 全量清理（C# 实现，不依赖 VBS）
 - 配置窗口按「Windows 平台 → 架构 → 产品类别 → 产品类型/年份 → 具体产品」筛选，平台与架构默认跟随本机
 - 保存配置时会把版本号固定写入 INI，避免官方发布新版本后重新下载资源
 - 可选：一并安装 Visio / Project（自动匹配年份与批量/零售 SKU）
@@ -42,7 +42,7 @@ OfficeGO.exe --no-config-ui  不弹出配置窗口
 OfficeGO.exe --ini X:\a.ini  指定 INI
 OfficeGO.exe --uninstall     卸载已安装的 Click-to-Run Office
 OfficeGO.exe --uninstall-clean 卸载并彻底清理 Office 残留
-OfficeGO.exe --uninstall-all AIO 全量清理（C2R + MSI Office + UWP + 许可证残留）
+OfficeGO.exe --uninstall-all 清理所有版本的 Office（C2R + MSI + UWP + 许可证残留）
 ```
 
 退出码：`0` 成功 / `1` 未处理的异常 / `2` 配置错误 / `4` 版本解析失败 / `5` 下载失败 / `6` 安装失败 / `7` 未获得管理员权限 / `8` 卸载失败。
