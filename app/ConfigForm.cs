@@ -602,13 +602,21 @@ namespace OfficeInstaller
             _uninstallCleanButton = new Button();
             _uninstallCleanButton.Text = "强力卸载并清理残留";
             MakeAutoSizeButton(_uninstallCleanButton);
+            _uninstallCleanButton.Margin = new Padding(0);
             _uninstallCleanButton.Click += delegate { RunUninstallFromTab(true); };
-            AddRow(uninstallTable, ref uninstallRow, "彻底清理", _uninstallCleanButton);
 
             _uninstallAllCheck = new CheckBox();
             _uninstallAllCheck.Text = "清理所有版本的 Office（含旧版 MSI / UWP）";
             _uninstallAllCheck.AutoSize = true;
-            AddRow(uninstallTable, ref uninstallRow, "全部卸载", _uninstallAllCheck);
+            _uninstallAllCheck.Margin = new Padding(0, 6, 0, 0);
+
+            FlowLayoutPanel cleanPanel = new FlowLayoutPanel();
+            cleanPanel.AutoSize = true;
+            cleanPanel.FlowDirection = FlowDirection.TopDown;
+            cleanPanel.WrapContents = false;
+            cleanPanel.Controls.Add(_uninstallCleanButton);
+            cleanPanel.Controls.Add(_uninstallAllCheck);
+            AddRow(uninstallTable, ref uninstallRow, "彻底清理", cleanPanel);
 
             Panel scroll = NewScrollPanel(table);
             _scroll = scroll;
