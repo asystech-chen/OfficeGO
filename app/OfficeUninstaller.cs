@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Management;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
 using OfficeInstaller.Core;
@@ -138,81 +139,259 @@ namespace OfficeInstaller
         {
             log = log ?? Logger.Disabled();
             Result result = new Result();
-            string root = Path.Combine(Path.GetTempPath(), "OfficeGO", "OfficeScrubber");
-            try
+            List<string> problems = new List<string>();
+
+            log.Info("开始 AIO 全部 Office 清理（C# 实现，等价 OfficeScrubber ALL 流程）");
+
+            Result c2r = Run(false, log);
+            if (!c2r.Success && IsC2RPresent())
             {
-                ExtractScrubber(root);
+                problems.Add("C2R 卸载存在问题: " + c2r.Message.Replace("\r\n", " "));
             }
-            catch (Exception ex)
+            if (c2r.RebootRequired)
             {
-                log.Error("释放 OfficeScrubber 脚本失败", ex);
-                result.Message = "无法准备 OfficeScrubber 脚本：" + ex.Message;
-                return result;
+                result.RebootRequired = true;
             }
 
-            string cmdPath = Path.Combine(root, "OfficeScrubber.cmd");
-            string logFile = Path.Combine(root, "scrubber.log");
-            string arguments = "/c \"\"" + cmdPath + "\" /A -qedit > \"" + logFile + "\" 2>&1\"";
-            log.Info("执行 OfficeScrubber Scrub ALL: " + cmdPath + " /A -qedit");
-            int exitCode = RunProcess("cmd.exe", arguments, log, 2 * 60 * 60 * 1000);
-            log.Info("OfficeScrubber 退出码: " + exitCode + "，日志: " + logFile);
+            UninstallMsiOffice(problems, log, result);
+            RemoveUwpOffice(log);
+            Cleanup(problems, log, result);
+            CleanLegacyOffice(problems, log);
 
-            bool stillPresent = IsC2RPresent();
-            result.RebootRequired = stillPresent;
-            result.Success = exitCode == 0;
-            if (exitCode != 0)
+            if (IsC2RPresent())
             {
-                result.Message = "OfficeScrubber ALL 流程返回 " + exitCode + "。\r\n日志：" + logFile;
+                result.RebootRequired = true;
+                problems.Add("清理后仍检测到 ClickToRun 注册表，可能需要重启或手动检查");
             }
-            else if (stillPresent)
-            {
-                result.Message = "OfficeScrubber ALL 流程已执行，但仍检测到 ClickToRun 注册表，可能需要重启或检查日志。\r\n日志：" + logFile;
-            }
-            else
-            {
-                result.Message = "已通过 OfficeScrubber Scrub ALL 流程卸载并清理全部 Office。\r\n日志：" + logFile;
-            }
+
+            result.Success = problems.Count == 0;
+            result.Message = result.Success
+                ? (result.RebootRequired
+                    ? "全部 Office 已卸载并清理，需要重启系统完成残留删除。"
+                    : "全部 Office 已通过 AIO 流程卸载并清理残留。")
+                : "AIO 全部卸载完成，但有以下问题：\r\n- " + string.Join("\r\n- ", problems.ToArray());
             log.Info(result.Message.Replace("\r\n", " "));
             return result;
         }
 
-        private static readonly string[] ScrubberScripts =
+        /// <summary>通过 Windows Installer COM 枚举 MSI 版 Office 并静默卸载。</summary>
+        private static void UninstallMsiOffice(List<string> problems, Logger log, Result result)
         {
-            "OffScrubC2R.vbs", "OffScrub_O16msi.vbs", "OffScrub_O15msi.vbs",
-            "OffScrub10.vbs", "OffScrub07.vbs", "OffScrub03.vbs", "CleanOffice.txt"
-        };
-
-        private static void ExtractScrubber(string root)
-        {
-            Directory.CreateDirectory(root);
-            string bin = Path.Combine(root, "bin");
-            Directory.CreateDirectory(bin);
-            WriteResource("OfficeInstaller.Scrubber.OfficeScrubber.cmd",
-                Path.Combine(root, "OfficeScrubber.cmd"));
-            foreach (string name in ScrubberScripts)
+            List<KeyValuePair<string, string>> products = FindMsiOfficeProducts(log);
+            if (products.Count == 0)
             {
-                WriteResource("OfficeInstaller.Scrubber.bin." + name,
-                    Path.Combine(bin, name));
+                log.Info("未检测到 MSI 版 Office");
+                return;
+            }
+            string logDir = Path.Combine(Path.GetTempPath(), "OfficeGO");
+            try { Directory.CreateDirectory(logDir); } catch { }
+            foreach (KeyValuePair<string, string> product in products)
+            {
+                string code = product.Key;
+                if (!code.StartsWith("{", StringComparison.Ordinal))
+                {
+                    code = "{" + code + "}";
+                }
+                string msiLog = Path.Combine(logDir,
+                    "msi-uninstall-" + code.Replace("{", "").Replace("}", "").Replace("-", "") + ".log");
+                string args = "/x " + code + " /qn REBOOT=ReallySuppress NOREMOVESPAWN=True /l*v \"" + msiLog + "\"";
+                log.Info("卸载 MSI Office: " + product.Value + " (" + code + ")");
+                int exitCode = RunProcess("msiexec.exe", args, log, 30 * 60 * 1000);
+                log.Info("msiexec 退出码: " + exitCode + "，日志: " + msiLog);
+                if (exitCode == 0 || exitCode == 1605)
+                {
+                    continue;
+                }
+                if (exitCode == 3010 || exitCode == 1641)
+                {
+                    result.RebootRequired = true;
+                    continue;
+                }
+                problems.Add("MSI 卸载失败 " + product.Value + " (" + code + "): " + exitCode);
             }
         }
 
-        private static void WriteResource(string resourceName, string path)
+        private static List<KeyValuePair<string, string>> FindMsiOfficeProducts(Logger log)
         {
-            using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+            List<KeyValuePair<string, string>> result = new List<KeyValuePair<string, string>>();
+            try
             {
-                if (input == null)
+                Type installerType = Type.GetTypeFromProgID("WindowsInstaller.Installer");
+                if (installerType == null)
                 {
-                    throw new IOException("缺少内嵌资源: " + resourceName);
+                    log.Warn("Windows Installer COM 不可用，跳过 MSI Office 检测");
+                    return result;
                 }
-                if (File.Exists(path) && new FileInfo(path).Length == input.Length)
+                object installer = Activator.CreateInstance(installerType);
+                try
                 {
-                    return;
+                    object productsObj = installerType.InvokeMember("Products",
+                        BindingFlags.GetProperty, null, installer, null);
+                    Array products = productsObj as Array;
+                    if (products == null)
+                    {
+                        return result;
+                    }
+                    HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (object item in products)
+                    {
+                        string code = Convert.ToString(item);
+                        if (string.IsNullOrWhiteSpace(code) || !seen.Add(code))
+                        {
+                            continue;
+                        }
+                        string name = GetMsiProductInfo(installerType, installer, code, "ProductName");
+                        string version = GetMsiProductInfo(installerType, installer, code, "VersionString");
+                        if (IsMsiOfficeProduct(name, version))
+                        {
+                            result.Add(new KeyValuePair<string, string>(code, name));
+                            log.Info("检测到 MSI Office: " + name + " " + version + " (" + code + ")");
+                        }
+                    }
                 }
-                using (FileStream output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+                finally
                 {
-                    input.CopyTo(output);
+                    try { Marshal.FinalReleaseComObject(installer); } catch { }
                 }
             }
+            catch (Exception ex)
+            {
+                log.Warn("枚举 MSI 产品失败: " + ex.Message);
+            }
+            return result;
+        }
+
+        private static string GetMsiProductInfo(Type installerType, object installer, string productCode, string property)
+        {
+            try
+            {
+                object value = installerType.InvokeMember("ProductInfo",
+                    BindingFlags.GetProperty, null, installer, new object[] { productCode, property });
+                return Convert.ToString(value);
+            }
+            catch
+            {
+                try
+                {
+                    object value = installerType.InvokeMember("ProductInfo",
+                        BindingFlags.InvokeMethod, null, installer, new object[] { productCode, property });
+                    return Convert.ToString(value);
+                }
+                catch
+                {
+                    return string.Empty;
+                }
+            }
+        }
+
+        private static bool IsMsiOfficeProduct(string name, string version)
+        {
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(version))
+            {
+                return false;
+            }
+            int major;
+            if (!int.TryParse(version.Split('.')[0], out major) ||
+                (major != 11 && major != 12 && major != 14 && major != 15 && major != 16))
+            {
+                return false;
+            }
+            string n = name.Trim().ToLowerInvariant();
+            return n.Contains("microsoft office") ||
+                   n.StartsWith("microsoft visio") ||
+                   n.StartsWith("microsoft project") ||
+                   n.StartsWith("microsoft word") ||
+                   n.StartsWith("microsoft excel") ||
+                   n.StartsWith("microsoft powerpoint") ||
+                   n.StartsWith("microsoft outlook") ||
+                   n.StartsWith("microsoft access") ||
+                   n.StartsWith("microsoft publisher") ||
+                   n.StartsWith("microsoft onenote") ||
+                   n.StartsWith("microsoft lync") ||
+                   n.StartsWith("microsoft skype for business");
+        }
+
+        private static void RemoveUwpOffice(Logger log)
+        {
+            const string script = "Get-AppxPackage -Name 'Microsoft.Office.*' -ErrorAction SilentlyContinue | " +
+                "Remove-AppxPackage -ErrorAction SilentlyContinue; " +
+                "Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | " +
+                "Where-Object { $_.DisplayName -like 'Microsoft.Office*' } | " +
+                "Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue";
+            log.Info("清理 UWP Office 应用");
+            RunProcess("powershell.exe",
+                "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + script + "\"",
+                log, 5 * 60 * 1000);
+        }
+
+        private static void CleanLegacyOffice(List<string> problems, Logger log)
+        {
+            string[] versions = { "11.0", "12.0", "14.0", "15.0", "16.0" };
+            foreach (RegistryHive hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+            {
+                foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    foreach (string version in versions)
+                    {
+                        try
+                        {
+                            using (RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, view))
+                            {
+                                baseKey.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Office\" + version, false);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            List<string> dirs = new List<string>();
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles);
+            string common86 = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFilesX86);
+            foreach (string baseDir in new[] { pf, pf86 })
+            {
+                if (string.IsNullOrEmpty(baseDir)) continue;
+                foreach (string ver in new[] { "Office11", "Office12", "Office14", "Office15", "Office16" })
+                {
+                    dirs.Add(Path.Combine(baseDir, "Microsoft Office", ver));
+                }
+            }
+            foreach (string baseDir in new[] { common, common86 })
+            {
+                if (string.IsNullOrEmpty(baseDir)) continue;
+                foreach (string ver in new[] { "OFFICE11", "OFFICE12", "OFFICE14", "OFFICE15", "OFFICE16" })
+                {
+                    dirs.Add(Path.Combine(baseDir, "Microsoft Shared", ver));
+                }
+            }
+            try
+            {
+                string systemRoot = Path.GetPathRoot(Environment.SystemDirectory);
+                if (!string.IsNullOrEmpty(systemRoot))
+                {
+                    dirs.Add(Path.Combine(systemRoot, "MSOCache"));
+                }
+            }
+            catch { }
+            foreach (string dir in dirs)
+            {
+                try
+                {
+                    if (Directory.Exists(dir))
+                    {
+                        Directory.Delete(dir, true);
+                        log.Info("删除旧版 Office 目录: " + dir);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Warn("删除旧版 Office 目录失败: " + dir + " | " + ex.Message);
+                    problems.Add("无法删除目录 " + dir + "（可能被占用）");
+                }
+            }
+            log.Info("旧版 Office 注册表/目录清理结束");
         }
 
         private static string RewriteUninstallCommand(string command)

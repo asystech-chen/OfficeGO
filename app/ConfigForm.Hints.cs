@@ -54,7 +54,7 @@ namespace OfficeInstaller
             SetHint(_uninstallInfo, "当前检测到的 Click-to-Run Office 产品和版本。");
             SetHint(_uninstallNormalButton, "通过 OfficeClickToRun 卸载当前安装的 Office，保留设置和激活残留。");
             SetHint(_uninstallCleanButton, "卸载后清理 ClickToRun 注册表、ARP、服务、计划任务、Office 目录和激活许可证残留。");
-            SetHint(_uninstallAllCheck, "勾选后上面的卸载按钮改走 OfficeScrubber 的 Scrub ALL 流程：清理检测到的全部 Office 版本（含旧版 MSI/UWP 检测）、强制清理 C2R/Office 2016 MSI 和许可证。");
+            SetHint(_uninstallAllCheck, "勾选后上面的卸载按钮走 AIO 全量清理流程（C# 实现，不依赖 VBS）：卸载 C2R、检测并卸载 MSI 版 Office 2003-2016、清理 UWP Office、许可证和相关残留。");
             SetHint(cancel, "关闭配置窗口，不安装也不保存。");
         }
 

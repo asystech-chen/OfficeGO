@@ -16,8 +16,8 @@ namespace OfficeInstaller
             string prompt;
             if (runAll)
             {
-                prompt = "已勾选「卸载全部 Office」，将执行 OfficeScrubber 的 Scrub ALL 流程：" +
-                    "卸载检测到的 Office 版本，在 Windows 7+ 上强制清理 C2R / Office 2016 MSI，并清理许可证和残留。" +
+                prompt = "已勾选「卸载全部 Office」，将执行 AIO 全量清理流程：" +
+                    "卸载 C2R、检测并卸载 MSI 版 Office 2003-2016、清理 UWP Office、许可证和相关残留。" +
                     "\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？";
             }
             else
@@ -34,7 +34,7 @@ namespace OfficeInstaller
 
             OfficeUninstaller.Result result = null;
             using (Form wait = CreateUninstallWaitForm(runAll
-                ? "正在执行 OfficeScrubber ALL 流程，请稍候…"
+                ? "正在执行 AIO 全量卸载清理，请稍候…"
                 : (clean ? "正在彻底卸载 Office，请稍候…" : "正在卸载 Office，请稍候…")))
             {
                 Task task = Task.Factory.StartNew(delegate
