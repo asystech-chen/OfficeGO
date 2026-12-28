@@ -19,7 +19,7 @@ namespace OfficeInstaller
             _kmsEnabled.Checked = true;
             _tabs.SelectedTab = _activationTab;
             _keyStatus.ForeColor = Color.DimGray;
-            _keyStatus.Text = "在这里输入或粘贴产品密钥，然后点击「自动匹配适合的产品」。";
+            _keyStatus.Text = "在这里输入或粘贴产品密钥，点击「添加密钥」加入列表后，再点击最下方「自动匹配适合的产品」。";
             _keyInput.Focus();
             _keyInput.SelectAll();
             _activationHintShown = true;
@@ -89,36 +89,6 @@ namespace OfficeInstaller
                 _filtering = false;
             }
             return true;
-        }
-
-        private KeyEntry PickListKeyForMatch()
-        {
-            if (_keyList.SelectedItems.Count > 0)
-            {
-                KeyEntry selected = _keyList.SelectedItems[0].Tag as KeyEntry;
-                if (selected != null)
-                {
-                    return selected;
-                }
-            }
-            KeyEntry first = null;
-            foreach (ListViewItem item in _keyList.Items)
-            {
-                KeyEntry entry = item.Tag as KeyEntry;
-                if (entry == null)
-                {
-                    continue;
-                }
-                if (first == null)
-                {
-                    first = entry;
-                }
-                if (string.Equals(entry.Slot, "Office 套件", StringComparison.OrdinalIgnoreCase))
-                {
-                    return entry;
-                }
-            }
-            return first;
         }
 
         private sealed class KeyMatchInfo
@@ -279,7 +249,7 @@ namespace OfficeInstaller
         }
 
         /// <summary>
-        /// 自动匹配：综合输入框和密钥列表中的所有密钥，自动配置安装产品。
+        /// 自动匹配：只看下方「已添加密钥」列表里的所有密钥，忽略输入框。
         /// 支持套件 + Visio/Project 多密钥、以及单个产品多应用密钥。
         /// </summary>
         private void AutoMatchKeyFromInput()
@@ -294,128 +264,11 @@ namespace OfficeInstaller
                 }
             }
 
-            string inputCanonical = null;
-            KeyLookupResult inputMatch = null;
-            bool inputUsed = false;
-            if (!string.IsNullOrWhiteSpace(_keyInput.Text))
-            {
-                string digits;
-                string error = ProductKeyFormat.Validate(_keyInput.Text, out inputCanonical, out digits);
-                if (error == null)
-                {
-                    inputMatch = QuickSetup.MatchKey(inputCanonical);
-                    if (inputMatch.Status == KeyLookupStatus.InvalidFormat)
-                    {
-                        error = inputMatch.Message;
-                    }
-                    else if (inputMatch.Status == KeyLookupStatus.WindowsKey)
-                    {
-                        error = inputMatch.Message;
-                    }
-                    else if (inputMatch.Status == KeyLookupStatus.Unknown)
-                    {
-                        error = inputMatch.Message ?? "无法识别该密钥对应的版本。";
-                    }
-                }
-                if (error != null)
-                {
-                    MessageBox.Show(this, error, "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    _keyInput.Focus();
-                    return;
-                }
-                inputUsed = true;
-
-                if (inputMatch.AccountBound)
-                {
-                    if (!ApplyProductMatch(inputMatch))
-                    {
-                        return;
-                    }
-                    _kmsEnabled.Checked = true;
-                    _keyInput.Text = string.Empty;
-                    UpdateKeyStatus();
-                    MessageBox.Show(this,
-                        "该密钥为绑定型（兑换）密钥，无需加入密钥列表；安装后请在 Office 中登录 Microsoft 账户激活。",
-                        "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    _tabs.SelectedTab = _installTab;
-                    return;
-                }
-
-                bool already = false;
-                foreach (ListViewItem item in _keyList.Items)
-                {
-                    KeyEntry existing = item.Tag as KeyEntry;
-                    if (existing != null &&
-                        string.Equals(existing.Key, inputCanonical, StringComparison.OrdinalIgnoreCase))
-                    {
-                        _keyList.SelectedItems.Clear();
-                        item.Selected = true;
-                        item.EnsureVisible();
-                        already = true;
-                        break;
-                    }
-                }
-                if (!already)
-                {
-                    string inputSlot = ProductCatalog.KeySlot(inputMatch.ProductId);
-                    ListViewItem conflictItem = null;
-                    KeyEntry conflictEntry = null;
-                    foreach (ListViewItem item in _keyList.Items)
-                    {
-                        KeyEntry existing = item.Tag as KeyEntry;
-                        if (existing != null && inputSlot != null &&
-                            string.Equals(existing.Slot, inputSlot, StringComparison.OrdinalIgnoreCase))
-                        {
-                            conflictItem = item;
-                            conflictEntry = existing;
-                            break;
-                        }
-                    }
-                    if (conflictEntry != null)
-                    {
-                        _keyList.SelectedItems.Clear();
-                        conflictItem.Selected = true;
-                        conflictItem.EnsureVisible();
-                        DialogResult replace = MessageBox.Show(this,
-                            "列表中已有同一个产品的密钥：\r\n" +
-                            conflictEntry.Product + "\r\n" + conflictEntry.Key + "\r\n\r\n" +
-                            "是否用输入框里的新密钥替换它？\r\n" +
-                            "选「是」：用新密钥替换旧密钥并继续自动匹配。\r\n" +
-                            "选「否」：保留旧密钥，取消本次自动匹配。",
-                            "密钥冲突", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                        if (replace != DialogResult.Yes)
-                        {
-                            _keyInput.Focus();
-                            return;
-                        }
-                        conflictEntry.Key = inputCanonical;
-                        conflictEntry.Product = ProductLabel(inputMatch);
-                        conflictEntry.Recognized = true;
-                        conflictItem.Text = inputCanonical;
-                        conflictItem.SubItems[1].Text = conflictEntry.Product;
-                        conflictItem.ToolTipText = conflictEntry.Product;
-                        _keyList.Invalidate();
-                        keys.Clear();
-                        foreach (ListViewItem item in _keyList.Items)
-                        {
-                            KeyEntry entry = item.Tag as KeyEntry;
-                            if (entry != null)
-                            {
-                                keys.Add(entry.Key);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        keys.Add(inputCanonical);
-                    }
-                }
-            }
-
             if (keys.Count == 0)
             {
-                MessageBox.Show(this, "请先在输入框粘贴产品密钥，或先在下方添加一个密钥。", "产品密钥",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this,
+                    "请先在输入框粘贴产品密钥并点击「添加密钥」加入列表，然后再自动匹配。",
+                    "自动匹配", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _keyInput.Focus();
                 return;
             }
@@ -507,15 +360,6 @@ namespace OfficeInstaller
             }
 
             _kmsEnabled.Checked = true;
-            if (inputUsed)
-            {
-                if (AddKeyEntry(inputCanonical, false))
-                {
-                    _keyInput.Text = string.Empty;
-                    UpdateKeyStatus();
-                }
-            }
-
             _tabs.SelectedTab = _installTab;
             BeginInvoke(new Action(delegate
             {
