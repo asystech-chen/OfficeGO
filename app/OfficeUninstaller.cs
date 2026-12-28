@@ -17,6 +17,15 @@ namespace OfficeInstaller
     /// OfficeClickToRun, then remove ClickToRun registry data, ARP entries,
     /// services, scheduled tasks, Office folders and SPP/Office licenses.
     /// </summary>
+    internal sealed class UninstallProgressUpdate
+    {
+        public string Step;
+        public string Detail;
+        public int Percent;
+        /// 1 = running, 2 = done, 3 = failed
+        public int State;
+    }
+
     internal static class OfficeUninstaller
     {
         internal sealed class Result
@@ -66,18 +75,23 @@ namespace OfficeInstaller
                    (string.IsNullOrEmpty(platform) ? string.Empty : "，" + platform);
         }
 
-        internal static Result Run(bool clean, Logger log)
+        internal static Result Run(bool clean, Logger log, Action<UninstallProgressUpdate> progress = null)
         {
             log = log ?? Logger.Disabled();
             Result result = new Result();
             List<string> problems = new List<string>();
 
+            Report(progress, "检测已安装的 Office", "正在检测已安装的 Office…", 5, 1);
             string arpCommand = FindArpUninstallCommand();
             bool installed = IsC2RPresent() || !string.IsNullOrEmpty(arpCommand);
             log.Info("卸载检测: " + DescribeInstalled() + (installed ? "" : " (未检测到 C2R)"));
+            Report(progress, "检测已安装的 Office",
+                installed ? "检测到: " + DescribeInstalled() : "未检测到 Click-to-Run Office", 5, 2);
 
             if (installed)
             {
+                int problemsBefore = problems.Count;
+                Report(progress, "卸载当前安装的 Office", "正在执行 OfficeClickToRun 卸载…", 10, 1);
                 int exitCode = -1;
                 if (string.IsNullOrEmpty(arpCommand))
                 {
@@ -111,6 +125,9 @@ namespace OfficeInstaller
                 {
                     problems.Add("卸载后仍检测到 ClickToRun 注册表，可能未完全卸载或需要重启");
                 }
+                Report(progress, "卸载当前安装的 Office",
+                    problems.Count > problemsBefore ? "卸载存在问题，详见日志" : "卸载完成", 80,
+                    problems.Count > problemsBefore ? 3 : 2);
             }
             else if (!clean)
             {
@@ -121,8 +138,13 @@ namespace OfficeInstaller
 
             if (clean)
             {
+                int problemsBefore = problems.Count;
+                Report(progress, "清理残留", "清理服务、计划任务、许可证、注册表和文件…", 85, 1);
                 log.Info("开始彻底清理 Office 残留");
                 Cleanup(problems, log, result);
+                Report(progress, "清理残留",
+                    problems.Count > problemsBefore ? "清理完成（部分失败）" : "清理完成", 100,
+                    problems.Count > problemsBefore ? 3 : 2);
             }
 
             result.Success = problems.Count == 0;
@@ -135,7 +157,29 @@ namespace OfficeInstaller
             return result;
         }
 
-        internal static Result RunAllScrub(Logger log)
+        private static void Report(Action<UninstallProgressUpdate> progress,
+            string step, string detail, int percent, int state)
+        {
+            if (progress == null)
+            {
+                return;
+            }
+            try
+            {
+                UninstallProgressUpdate update = new UninstallProgressUpdate();
+                update.Step = step;
+                update.Detail = detail;
+                update.Percent = percent;
+                update.State = state;
+                progress(update);
+            }
+            catch
+            {
+                // Progress UI must never break the uninstall.
+            }
+        }
+
+        internal static Result RunAllScrub(Logger log, Action<UninstallProgressUpdate> progress = null)
         {
             log = log ?? Logger.Disabled();
             Result result = new Result();
@@ -143,7 +187,7 @@ namespace OfficeInstaller
 
             log.Info("开始清理所有版本的 Office（C2R / MSI / UWP，AIO 全量流程）");
 
-            Result c2r = Run(false, log);
+            Result c2r = Run(false, log, progress);
             if (!c2r.Success && IsC2RPresent())
             {
                 problems.Add("C2R 卸载存在问题: " + c2r.Message.Replace("\r\n", " "));
@@ -153,10 +197,30 @@ namespace OfficeInstaller
                 result.RebootRequired = true;
             }
 
-            UninstallMsiOffice(problems, log, result);
+            int problemsBefore = problems.Count;
+            Report(progress, "卸载 MSI 版 Office", "正在枚举 MSI 版 Office…", 45, 1);
+            UninstallMsiOffice(problems, log, result, progress);
+            Report(progress, "卸载 MSI 版 Office",
+                problems.Count > problemsBefore ? "部分 MSI 卸载失败，详见日志" : "MSI 版 Office 处理完成", 60,
+                problems.Count > problemsBefore ? 3 : 2);
+
+            Report(progress, "清理 UWP Office", "正在清理 Microsoft Store 版 Office…", 65, 1);
             RemoveUwpOffice(log);
+            Report(progress, "清理 UWP Office", "UWP Office 清理完成", 70, 2);
+
+            problemsBefore = problems.Count;
+            Report(progress, "清理许可证与系统残留", "清理许可证、服务、计划任务、注册表和文件…", 75, 1);
             Cleanup(problems, log, result);
+            Report(progress, "清理许可证与系统残留",
+                problems.Count > problemsBefore ? "清理完成（部分失败）" : "清理完成", 88,
+                problems.Count > problemsBefore ? 3 : 2);
+
+            problemsBefore = problems.Count;
+            Report(progress, "清理旧版 Office 残留", "清理旧版注册表、目录和 MSOCache…", 92, 1);
             CleanLegacyOffice(problems, log);
+            Report(progress, "清理旧版 Office 残留",
+                problems.Count > problemsBefore ? "清理完成（部分失败）" : "清理完成", 100,
+                problems.Count > problemsBefore ? 3 : 2);
 
             if (IsC2RPresent())
             {
@@ -175,7 +239,7 @@ namespace OfficeInstaller
         }
 
         /// <summary>通过 Windows Installer COM 枚举 MSI 版 Office 并静默卸载。</summary>
-        private static void UninstallMsiOffice(List<string> problems, Logger log, Result result)
+        private static void UninstallMsiOffice(List<string> problems, Logger log, Result result, Action<UninstallProgressUpdate> progress)
         {
             List<KeyValuePair<string, string>> products = FindMsiOfficeProducts(log);
             if (products.Count == 0)
@@ -185,8 +249,13 @@ namespace OfficeInstaller
             }
             string logDir = Path.Combine(Path.GetTempPath(), "OfficeGO");
             try { Directory.CreateDirectory(logDir); } catch { }
+            int index = 0;
             foreach (KeyValuePair<string, string> product in products)
             {
+                index++;
+                Report(progress, "卸载 MSI 版 Office",
+                    "正在卸载 " + product.Value + " (" + index + "/" + products.Count + ")",
+                    45 + (14 * (index - 1) / Math.Max(1, products.Count)), 1);
                 string code = product.Key;
                 if (!code.StartsWith("{", StringComparison.Ordinal))
                 {

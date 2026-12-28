@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using OfficeInstaller.Core;
@@ -32,16 +34,48 @@ namespace OfficeInstaller
                 return;
             }
 
-            OfficeUninstaller.Result result = null;
-            using (Form wait = CreateUninstallWaitForm(runAll
-                ? "正在执行 AIO 全量卸载清理，请稍候…"
-                : (clean ? "正在彻底卸载 Office，请稍候…" : "正在卸载 Office，请稍候…")))
+            string logPath = CreateUninstallLogPath();
+            Logger uninstallLog = _log;
+            try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(logPath));
+                uninstallLog = Logger.Create(true, logPath, LogLevel.Info);
+            }
+            catch
+            {
+                uninstallLog = _log;
+            }
+
+            string header = runAll ? "正在清理所有版本的 Office" :
+                (clean ? "正在彻底卸载 Office" : "正在卸载 Office");
+            OfficeUninstaller.Result result = null;
+            using (UninstallProgressForm wait = new UninstallProgressForm(header))
+            {
+                Action<UninstallProgressUpdate> onProgress = delegate(UninstallProgressUpdate update)
+                {
+                    try
+                    {
+                        if (!wait.IsDisposed && wait.IsHandleCreated)
+                        {
+                            wait.BeginInvoke(new Action(delegate
+                            {
+                                if (!wait.IsDisposed)
+                                {
+                                    wait.ApplyUpdate(update);
+                                }
+                            }));
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore UI dispatch failures during closing.
+                    }
+                };
                 Task task = Task.Factory.StartNew(delegate
                 {
                     result = runAll
-                        ? OfficeUninstaller.RunAllScrub(_log)
-                        : OfficeUninstaller.Run(clean, _log);
+                        ? OfficeUninstaller.RunAllScrub(uninstallLog, onProgress)
+                        : OfficeUninstaller.Run(clean, uninstallLog, onProgress);
                 });
                 Timer timer = new Timer();
                 timer.Interval = 200;
@@ -50,6 +84,7 @@ namespace OfficeInstaller
                     if (task.IsCompleted)
                     {
                         timer.Stop();
+                        wait.AllowCloseNow();
                         wait.DialogResult = DialogResult.OK;
                         wait.Close();
                     }
@@ -64,47 +99,42 @@ namespace OfficeInstaller
             string message = result == null
                 ? "卸载操作未返回结果。"
                 : result.Message;
-            MessageBox.Show(this, message, "卸载 Office", MessageBoxButtons.OK,
+            bool hasLog = !string.IsNullOrEmpty(logPath) && File.Exists(logPath);
+            if (hasLog)
+            {
+                message += "\r\n\r\n日志：" + logPath;
+            }
+            DialogResult answer = MessageBox.Show(this,
+                message + (hasLog ? "\r\n\r\n是否打开卸载日志？" : string.Empty),
+                "卸载 Office", hasLog ? MessageBoxButtons.YesNo : MessageBoxButtons.OK,
                 result != null && result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            if (hasLog && answer == DialogResult.Yes)
+            {
+                try
+                {
+                    Process.Start("notepad.exe", "\"" + logPath + "\"");
+                }
+                catch { }
+            }
             if (_uninstallInfo != null)
             {
                 _uninstallInfo.Text = OfficeUninstaller.DescribeInstalled();
             }
         }
 
-        private Form CreateUninstallWaitForm(string message)
+        private static string CreateUninstallLogPath()
         {
-            Form wait = new Form();
-            wait.Text = "卸载 Office";
-            wait.FormBorderStyle = FormBorderStyle.FixedDialog;
-            wait.StartPosition = FormStartPosition.CenterParent;
-            wait.MaximizeBox = false;
-            wait.MinimizeBox = false;
-            wait.ShowInTaskbar = false;
-            wait.ControlBox = false;
-            wait.AutoScaleMode = AutoScaleMode.Dpi;
-            wait.ClientSize = new Size(420, 110);
-            wait.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
-
-            Label label = new Label();
-            label.Text = message;
-            label.AutoSize = false;
-            label.Dock = DockStyle.Top;
-            label.Height = 44;
-            label.TextAlign = ContentAlignment.MiddleCenter;
-
-            ProgressBar bar = new ProgressBar();
-            bar.Style = ProgressBarStyle.Marquee;
-            bar.MarqueeAnimationSpeed = 30;
-            bar.Dock = DockStyle.Fill;
-
-            Panel body = new Panel();
-            body.Dock = DockStyle.Fill;
-            body.Padding = new Padding(16, 0, 16, 14);
-            body.Controls.Add(bar);
-            wait.Controls.Add(body);
-            wait.Controls.Add(label);
-            return wait;
+            string dir = Paths.LogDirectory;
+            string name = "uninstall-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log";
+            try
+            {
+                Directory.CreateDirectory(dir);
+            }
+            catch
+            {
+                dir = Path.GetTempPath();
+            }
+            return Path.Combine(dir, name);
         }
     }
 }
