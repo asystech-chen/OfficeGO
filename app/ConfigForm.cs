@@ -500,7 +500,6 @@ namespace OfficeInstaller
             keyPanel.Controls.Add(_saveProductKey);
 
             AddRow(activationTable, ref activationRow, "产品密钥（可选）", keyPanel);
-            AddRow(activationTable, ref activationRow, "自动匹配", _autoMatchButton);
 
             _keyStatus = new Label();
             _keyStatus.AutoSize = true;
@@ -569,6 +568,7 @@ namespace OfficeInstaller
             keyListPanel.Controls.Add(_keyList);
             keyListPanel.Controls.Add(_removeKeyButton);
             AddRow(activationTable, ref activationRow, "已添加密钥", keyListPanel);
+            AddRow(activationTable, ref activationRow, "自动匹配", _autoMatchButton);
 
             LoadProductKeys();
             UpdateKeyControlsEnabled();
