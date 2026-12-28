@@ -725,7 +725,7 @@ namespace OfficeInstaller
             quickBar.Controls.Add(keyButton, 1, 0);
             Controls.Add(quickBar);
 
-            SetupHints(start, saveOnly, odtButton, cancel, threeApps, keyButton);
+            SetupHints();
             InitializeProductSelection();
             WireSelectionEvents();
 
