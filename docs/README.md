@@ -86,6 +86,7 @@ OfficeGO.exe               正式安装
 - 保存时按「手填 > 在线最新 > 内置快照」写入 `Version=`；断网时直接写快照，不再提示。Windows 7 固定 `16.0.12527.22286`
 
 - 「开始安装」：只对本次运行生效，不写 INI
+- 「卸载」选项卡：显示当前检测到的 Click-to-Run Office，提供「卸载当前安装的 Office」和「强力卸载并清理残留」两个操作
 - 「导出 ODT 配置」：生成微软 Office Deployment Tool 的 configuration.xml；不受 ODT 支持的配置项（激活/下载参数、附加语言仅校对、双架构等）会先弹窗列出，确认后再导出
 - 「生成自动安装配置文件」：只写 INI，不执行安装，并弹出分发教程
   - 把 OfficeGO.exe 与生成的 INI 放同一目录，双击 exe 即按配置自动安装

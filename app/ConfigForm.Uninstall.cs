@@ -8,21 +8,18 @@ namespace OfficeInstaller
 {
     public sealed partial class ConfigForm
     {
-        private void UninstallOfficeFromUi()
+        private void RunUninstallFromTab(bool clean)
         {
             string info = OfficeUninstaller.DescribeInstalled();
-            DialogResult answer = MessageBox.Show(this,
-                "当前检测到：\r\n" + info + "\r\n\r\n" +
-                "要如何卸载 Office？\r\n\r\n" +
-                "「是」：正常卸载（推荐）\r\n" +
-                "「否」：彻底卸载（卸载后清理残留注册表、缓存和激活信息）\r\n" +
-                "「取消」：不做任何操作",
-                "卸载 Office", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-            if (answer == DialogResult.Cancel)
+            string title = clean ? "强力卸载并清理残留" : "卸载当前安装的 Office";
+            string prompt = clean
+                ? "将卸载当前安装的 Office，并彻底清理残留注册表、缓存和激活信息。\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？"
+                : "将卸载当前安装的 Office（保留个人设置和激活残留）。\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？";
+            if (MessageBox.Show(this, prompt, title, MessageBoxButtons.YesNo,
+                    clean ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes)
             {
                 return;
             }
-            bool clean = answer == DialogResult.No;
 
             OfficeUninstaller.Result result = null;
             using (Form wait = CreateUninstallWaitForm(clean))
@@ -54,6 +51,10 @@ namespace OfficeInstaller
                 : result.Message;
             MessageBox.Show(this, message, "卸载 Office", MessageBoxButtons.OK,
                 result != null && result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            if (_uninstallInfo != null)
+            {
+                _uninstallInfo.Text = OfficeUninstaller.DescribeInstalled();
+            }
         }
 
         private Form CreateUninstallWaitForm(bool clean)

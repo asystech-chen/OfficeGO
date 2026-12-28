@@ -57,6 +57,11 @@ namespace OfficeInstaller
         private Panel _scroll;
         private TableLayoutPanel _activationTable;
         private Panel _activationScroll;
+        private TableLayoutPanel _uninstallTable;
+        private Panel _uninstallScroll;
+        private Label _uninstallInfo;
+        private Button _uninstallNormalButton;
+        private Button _uninstallCleanButton;
         private TabControl _tabs;
         private TabPage _installTab;
         private TabPage _activationTab;
@@ -87,6 +92,7 @@ namespace OfficeInstaller
         private float _dpiScale = 1f;
         private int _compactWidthInstall;
         private int _compactWidthActivation;
+        private int _compactWidthUninstall;
         private readonly Dictionary<Control, Padding> _designMargins = new Dictionary<Control, Padding>();
         private readonly Dictionary<Control, Padding> _designPaddings = new Dictionary<Control, Padding>();
         private const int DesignMinWidth = 680;
@@ -575,10 +581,35 @@ namespace OfficeInstaller
             ReformatKeyBox(_keyInput);
             UpdateKeyStatus();
 
+            TableLayoutPanel uninstallTable = NewConfigTable();
+            _uninstallTable = uninstallTable;
+            int uninstallRow = 0;
+
+            _uninstallInfo = new Label();
+            _uninstallInfo.AutoSize = true;
+            _uninstallInfo.ForeColor = Color.DimGray;
+            _uninstallInfo.MaximumSize = new Size(480, 0);
+            _uninstallInfo.Text = OfficeUninstaller.DescribeInstalled();
+            AddRow(uninstallTable, ref uninstallRow, "已安装的 Office", _uninstallInfo);
+
+            _uninstallNormalButton = new Button();
+            _uninstallNormalButton.Text = "卸载当前安装的 Office";
+            MakeAutoSizeButton(_uninstallNormalButton);
+            _uninstallNormalButton.Click += delegate { RunUninstallFromTab(false); };
+            AddRow(uninstallTable, ref uninstallRow, "正常卸载", _uninstallNormalButton);
+
+            _uninstallCleanButton = new Button();
+            _uninstallCleanButton.Text = "强力卸载并清理残留";
+            MakeAutoSizeButton(_uninstallCleanButton);
+            _uninstallCleanButton.Click += delegate { RunUninstallFromTab(true); };
+            AddRow(uninstallTable, ref uninstallRow, "彻底清理", _uninstallCleanButton);
+
             Panel scroll = NewScrollPanel(table);
             _scroll = scroll;
             Panel activationScroll = NewScrollPanel(activationTable);
             _activationScroll = activationScroll;
+            Panel uninstallScroll = NewScrollPanel(uninstallTable);
+            _uninstallScroll = uninstallScroll;
 
             TabPage installTab = new TabPage("安装");
             _installTab = installTab;
@@ -588,12 +619,16 @@ namespace OfficeInstaller
             _activationTab = activationTab;
             activationTab.UseVisualStyleBackColor = true;
             activationTab.Controls.Add(activationScroll);
+            TabPage uninstallTab = new TabPage("卸载");
+            uninstallTab.UseVisualStyleBackColor = true;
+            uninstallTab.Controls.Add(uninstallScroll);
 
             TabControl tabs = new TabControl();
             _tabs = tabs;
             tabs.Dock = DockStyle.Fill;
             tabs.TabPages.Add(installTab);
             tabs.TabPages.Add(activationTab);
+            tabs.TabPages.Add(uninstallTab);
             tabs.SelectedIndexChanged += delegate
             {
                 if (tabs.SelectedTab == _activationTab && !_activationHintShown)
@@ -633,13 +668,7 @@ namespace OfficeInstaller
             MakeAutoSizeButton(odtButton);
             odtButton.Click += delegate { ExportOdtConfig(); };
 
-            Button uninstallButton = new Button();
-            uninstallButton.Text = "卸载 Office";
-            MakeAutoSizeButton(uninstallButton);
-            uninstallButton.Click += delegate { UninstallOfficeFromUi(); };
-
             buttons.Controls.Add(cancel);
-            buttons.Controls.Add(uninstallButton);
             buttons.Controls.Add(saveOnly);
             buttons.Controls.Add(odtButton);
             buttons.Controls.Add(start);
@@ -691,7 +720,7 @@ namespace OfficeInstaller
             quickBar.Controls.Add(keyButton, 1, 0);
             Controls.Add(quickBar);
 
-            SetupHints(start, saveOnly, odtButton, uninstallButton, cancel, threeApps, keyButton);
+            SetupHints(start, saveOnly, odtButton, cancel, threeApps, keyButton);
             InitializeProductSelection();
             WireSelectionEvents();
 
@@ -746,6 +775,10 @@ namespace OfficeInstaller
                 if (_activationScroll != null)
                 {
                     _activationScroll.HorizontalScroll.Value = 0;
+                }
+                if (_uninstallScroll != null)
+                {
+                    _uninstallScroll.HorizontalScroll.Value = 0;
                 }
             };
             DpiChanged += delegate

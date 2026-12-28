@@ -587,7 +587,7 @@ namespace OfficeInstaller
             ScaleControlMetrics(this, scale);
             MinimumSize = new Size(Scale(DesignMinWidth), Scale(DesignMinHeight));
 
-            foreach (TableLayoutPanel grid in new[] { _table, _activationTable })
+            foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable })
             {
                 if (grid != null)
                 {
@@ -624,8 +624,12 @@ namespace OfficeInstaller
             _keyList.Columns[0].Width = keyColumn;
             _keyList.Columns[1].Width = Math.Max(Scale(140), Scale(480) - keyColumn - Scale(6));
             _keyStatus.MaximumSize = new Size(Scale(350), 0);
+            if (_uninstallInfo != null)
+            {
+                _uninstallInfo.MaximumSize = new Size(Scale(480), 0);
+            }
 
-            foreach (TableLayoutPanel grid in new[] { _table, _activationTable })
+            foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable })
             {
                 if (grid == null)
                 {
@@ -670,6 +674,8 @@ namespace OfficeInstaller
             _compactWidthInstall = (int)_table.ColumnStyles[0].Width + Scale(480) + _table.Padding.Horizontal;
             _compactWidthActivation = _activationTable == null ? 0
                 : (int)_activationTable.ColumnStyles[0].Width + Scale(480) + _activationTable.Padding.Horizontal;
+            _compactWidthUninstall = _uninstallTable == null ? 0
+                : (int)_uninstallTable.ColumnStyles[0].Width + Scale(480) + _uninstallTable.Padding.Horizontal;
         }
 
         private void ScaleControlMetrics(Control parent, float scale)
@@ -712,7 +718,10 @@ namespace OfficeInstaller
         {
             int width = CompactTableWidth(_table);
             int activation = CompactTableWidth(_activationTable);
-            return activation > width ? activation : width;
+            int uninstall = CompactTableWidth(_uninstallTable);
+            if (activation > width) width = activation;
+            if (uninstall > width) width = uninstall;
+            return width;
         }
 
         private static int CompactTableWidth(TableLayoutPanel table)
@@ -768,6 +777,7 @@ namespace OfficeInstaller
         {
             LayoutOneTable(_table, _scroll);
             LayoutOneTable(_activationTable, _activationScroll);
+            LayoutOneTable(_uninstallTable, _uninstallScroll);
         }
 
         private void LayoutOneTable(TableLayoutPanel table, Panel scroll)
@@ -817,7 +827,15 @@ namespace OfficeInstaller
 
         private int CompactWidthFor(TableLayoutPanel table)
         {
-            return table == _activationTable ? _compactWidthActivation : _compactWidthInstall;
+            if (table == _activationTable)
+            {
+                return _compactWidthActivation;
+            }
+            if (table == _uninstallTable)
+            {
+                return _compactWidthUninstall;
+            }
+            return _compactWidthInstall;
         }
 
         /// <summary>
@@ -855,7 +873,10 @@ namespace OfficeInstaller
             int activationCompact = _activationTable == null ? 0
                 : (_compactWidthActivation > 0
                     ? _compactWidthActivation : CompactTableWidth(_activationTable));
-            int compactWidth = Math.Max(installCompact, activationCompact);
+            int uninstallCompact = _uninstallTable == null ? 0
+                : (_compactWidthUninstall > 0
+                    ? _compactWidthUninstall : CompactTableWidth(_uninstallTable));
+            int compactWidth = Math.Max(installCompact, Math.Max(activationCompact, uninstallCompact));
             int preferredWidth = compactWidth + scrollbar + tabMargin;
             int maxWidth = Math.Max(480, (int)(work.Width * 0.9) - chromeWidth);
             int width = _userSized ? ClientSize.Width : preferredWidth;
@@ -864,9 +885,11 @@ namespace OfficeInstaller
             int installHeight = _table.GetPreferredSize(new Size(installCompact, 0)).Height;
             int activationHeight = _activationTable == null ? 0
                 : _activationTable.GetPreferredSize(new Size(activationCompact, 0)).Height;
+            int uninstallHeight = _uninstallTable == null ? 0
+                : _uninstallTable.GetPreferredSize(new Size(uninstallCompact, 0)).Height;
 
             LayoutButtons(width);
-            int content = Math.Max(installHeight, activationHeight);
+            int content = Math.Max(installHeight, Math.Max(activationHeight, uninstallHeight));
             int tabChrome = _tabs == null
                 ? 0
                 : _tabs.ItemSize.Height + (int)Math.Round(10 * _dpiScale);
