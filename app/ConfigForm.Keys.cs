@@ -90,7 +90,7 @@ namespace OfficeInstaller
         {
             TextBox box = NewText(value);
             box.Width = 240;
-            box.Font = new Font("Consolas", 10.5F, FontStyle.Regular);
+            box.Font = Font;
             box.MaxLength = ProductKeyFormat.FormattedLength;
             box.Margin = new Padding(8, 3, 0, 3);
             box.HandleCreated += delegate
@@ -178,10 +178,12 @@ namespace OfficeInstaller
         {
             public string Key;
             public string Slot;
+            public string Product;
+            public bool Recognized;
 
             public override string ToString()
             {
-                return (string.IsNullOrEmpty(Slot) ? "未识别产品" : Slot) + "　" + Key;
+                return Key;
             }
         }
 
@@ -192,6 +194,27 @@ namespace OfficeInstaller
             if (_addKeyButton != null) _addKeyButton.Enabled = enabled;
             if (_keyList != null) _keyList.Enabled = enabled;
             if (_removeKeyButton != null) _removeKeyButton.Enabled = enabled;
+            if (_kmsHost != null) _kmsHost.Enabled = enabled;
+            if (_kmsPort != null) _kmsPort.Enabled = enabled;
+        }
+
+        private void DrawKeyCell(DrawListViewSubItemEventArgs e)
+        {
+            e.DrawBackground();
+            KeyEntry entry = e.Item.Tag as KeyEntry;
+            Color color = SystemColors.ControlText;
+            if (e.ColumnIndex == 1 && entry != null)
+            {
+                color = entry.Recognized ? Color.FromArgb(0, 110, 60) : Color.DarkOrange;
+            }
+            if (e.Item.Selected)
+            {
+                color = SystemColors.HighlightText;
+            }
+            TextRenderer.DrawText(
+                e.Graphics, e.SubItem.Text, _keyList.Font, e.Bounds, color,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
 
         private void LoadProductKeys()
@@ -244,12 +267,14 @@ namespace OfficeInstaller
                 }
                 else
                 {
-                    string slot = match.Status == KeyLookupStatus.Recognized
-                        ? ProductCatalog.KeySlot(match.ProductId)
-                        : null;
-                    foreach (object item in _keyList.Items)
+                    bool recognized = match.Status == KeyLookupStatus.Recognized;
+                    string slot = recognized ? ProductCatalog.KeySlot(match.ProductId) : null;
+                    string product = recognized
+                        ? match.ProductName + "（" + (match.KeyType ?? "已识别") + "）"
+                        : "未识别产品（格式正确，但不在产品表中）";
+                    foreach (ListViewItem item in _keyList.Items)
                     {
-                        KeyEntry existing = item as KeyEntry;
+                        KeyEntry existing = item.Tag as KeyEntry;
                         if (existing == null)
                         {
                             continue;
@@ -262,14 +287,25 @@ namespace OfficeInstaller
                         if (slot != null &&
                             string.Equals(existing.Slot, slot, StringComparison.OrdinalIgnoreCase))
                         {
-                            error = "这个密钥和已添加的密钥都标记为「" + slot +
-                                    "」，同一个产品只能保留一个密钥。\r\n请移除其中一个后再添加。";
+                            error = "这个密钥和已添加的密钥标记为同一个产品（" + product +
+                                    "），同一个产品只能保留一个密钥。\r\n请移除其中一个后再添加。";
                             break;
                         }
                     }
                     if (error == null)
                     {
-                        _keyList.Items.Add(new KeyEntry { Key = canonical, Slot = slot });
+                        KeyEntry entry = new KeyEntry
+                        {
+                            Key = canonical,
+                            Slot = slot,
+                            Product = product,
+                            Recognized = recognized
+                        };
+                        ListViewItem item = new ListViewItem(entry.Key);
+                        item.Tag = entry;
+                        item.SubItems.Add(entry.Product);
+                        item.ToolTipText = entry.Product;
+                        _keyList.Items.Add(item);
                         return true;
                     }
                 }
@@ -283,10 +319,9 @@ namespace OfficeInstaller
 
         private void RemoveSelectedKey()
         {
-            int index = _keyList.SelectedIndex;
-            if (index >= 0)
+            if (_keyList.SelectedItems.Count > 0)
             {
-                _keyList.Items.RemoveAt(index);
+                _keyList.Items.Remove(_keyList.SelectedItems[0]);
             }
         }
 

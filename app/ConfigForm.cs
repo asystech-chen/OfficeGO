@@ -73,7 +73,7 @@ namespace OfficeInstaller
         private readonly TextBox _kmsHost;
         private readonly NumericUpDown _kmsPort;
         private readonly TextBox _keyInput;
-        private readonly ListBox _keyList;
+        private readonly ListView _keyList;
         private readonly Button _addKeyButton;
         private readonly Button _removeKeyButton;
         private readonly Label _keyStatus;
@@ -413,9 +413,10 @@ namespace OfficeInstaller
             int activationRow = 0;
 
             _kmsEnabled = new CheckBox();
-            _kmsEnabled.Text = "安装后尝试激活";
+            _kmsEnabled.Text = "安装后尝试激活（总开关）";
             _kmsEnabled.Checked = source.KmsEnabled;
             _kmsEnabled.AutoSize = true;
+            AddRow(activationTable, ref activationRow, "激活", _kmsEnabled);
 
             _kmsHost = NewText(source.KmsHost);
             _kmsHost.Width = 240;
@@ -430,22 +431,15 @@ namespace OfficeInstaller
 
             FlowLayoutPanel kmsPanel = new FlowLayoutPanel();
             kmsPanel.AutoSize = true;
-            kmsPanel.Controls.Add(_kmsEnabled);
-            Label hostLabel = new Label();
-            hostLabel.Text = "KMS 主机（仅批量版）";
-            hostLabel.AutoSize = true;
-            hostLabel.Margin = new Padding(10, 6, 4, 0);
-            kmsPanel.Controls.Add(hostLabel);
             kmsPanel.Controls.Add(_kmsHost);
             Label portLabel = new Label();
             portLabel.Text = "端口";
             portLabel.AutoSize = true;
             portLabel.Margin = new Padding(8, 6, 4, 0);
-            kmsPanel.SetFlowBreak(_kmsHost, true);
             kmsPanel.Controls.Add(portLabel);
             kmsPanel.Controls.Add(_kmsPort);
             _kmsEnabled.CheckedChanged += delegate { UpdateKeyControlsEnabled(); };
-            AddRow(activationTable, ref activationRow, "激活", kmsPanel);
+            AddRow(activationTable, ref activationRow, "KMS 主机（仅 Volume 批量版可用）", kmsPanel);
 
             _keyInput = NewKeyBox(string.Empty, "输入产品密钥");
             _keyInput.Width = 300;
@@ -499,12 +493,35 @@ namespace OfficeInstaller
             keyStatusPanel.Controls.Add(_redeemLink);
             AddRow(activationTable, ref activationRow, "密钥状态", keyStatusPanel);
 
-            _keyList = new ListBox();
+            _keyList = new ListView();
+            _keyList.View = View.Details;
+            _keyList.FullRowSelect = true;
+            _keyList.GridLines = true;
+            _keyList.HideSelection = false;
+            _keyList.MultiSelect = false;
+            _keyList.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+            _keyList.ShowItemToolTips = true;
             _keyList.Width = 480;
-            _keyList.Height = 66;
+            _keyList.Height = 100;
             _keyList.Margin = new Padding(0, 3, 0, 3);
-            _keyList.IntegralHeight = false;
-            _keyList.HorizontalScrollbar = true;
+            _keyList.Columns.Add("密钥", 210);
+            _keyList.Columns.Add("识别产品", 250);
+            _keyList.OwnerDraw = true;
+            _keyList.DrawColumnHeader += delegate(object sender, DrawListViewColumnHeaderEventArgs e)
+            {
+                e.DrawDefault = true;
+            };
+            _keyList.DrawSubItem += delegate(object sender, DrawListViewSubItemEventArgs e)
+            {
+                DrawKeyCell(e);
+            };
+            _keyList.DrawItem += delegate(object sender, DrawListViewItemEventArgs e)
+            {
+                if (_keyList.View != View.Details)
+                {
+                    e.DrawDefault = true;
+                }
+            };
             _keyList.KeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Delete)

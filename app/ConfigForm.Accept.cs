@@ -140,9 +140,9 @@ namespace OfficeInstaller
             config.KmsHost = _kmsHost.Text.Trim();
             config.KmsPort = (int)_kmsPort.Value;
             config.ProductKeys = new List<string>();
-            foreach (object item in _keyList.Items)
+            foreach (ListViewItem item in _keyList.Items)
             {
-                KeyEntry entry = item as KeyEntry;
+                KeyEntry entry = item.Tag as KeyEntry;
                 if (entry != null)
                 {
                     config.ProductKeys.Add(entry.Key);

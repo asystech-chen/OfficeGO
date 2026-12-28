@@ -614,7 +614,9 @@ namespace OfficeInstaller
             _kmsPort.Width = Scale(80);
             _keyInput.Width = Scale(300);
             _keyList.Width = Scale(480);
-            _keyList.Height = Math.Max(Scale(60), _keyList.ItemHeight * 3 + Scale(2));
+            _keyList.Height = Scale(100);
+            _keyList.Columns[0].Width = Scale(210);
+            _keyList.Columns[1].Width = Scale(250);
             _keyStatus.MaximumSize = new Size(Scale(350), 0);
 
             foreach (TableLayoutPanel grid in new[] { _table, _activationTable })
