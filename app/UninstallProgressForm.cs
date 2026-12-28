@@ -197,7 +197,8 @@ namespace OfficeInstaller
             {
                 color = Color.Firebrick;
             }
-            TextRenderer.DrawText(e.Graphics, step.Text, _steps.Font, e.Bounds, color,
+            string prefix = step.State == 2 ? "✔ " : (step.State == 3 ? "✘ " : "  ");
+            TextRenderer.DrawText(e.Graphics, prefix + step.Text, _steps.Font, e.Bounds, color,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
