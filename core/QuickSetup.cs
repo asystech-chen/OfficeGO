@@ -99,6 +99,17 @@ namespace OfficeInstaller.Core
             return excluded;
         }
 
+        /// <summary>已识别密钥对应的产品槽位；未识别返回 null。</summary>
+        public static string SlotForKey(string key)
+        {
+            KeyLookupResult match = MatchKey(key);
+            if (match.Status != KeyLookupStatus.Recognized)
+            {
+                return null;
+            }
+            return ProductCatalog.KeySlot(match.ProductId);
+        }
+
         /// <summary>
         /// Recognizes a product key offline. Office 2013+ and Windows 8+ keys
         /// carry their SKU group id inside the key, so retail, MAK, GVLK and

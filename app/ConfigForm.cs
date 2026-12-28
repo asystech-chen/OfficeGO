@@ -69,9 +69,10 @@ namespace OfficeInstaller
         private readonly CheckBox _kmsEnabled;
         private readonly TextBox _kmsHost;
         private readonly NumericUpDown _kmsPort;
-        private readonly TextBox _productKey;
-        private readonly TextBox _visioKey;
-        private readonly TextBox _projectKey;
+        private readonly TextBox _keyInput;
+        private readonly ListBox _keyList;
+        private readonly Button _addKeyButton;
+        private readonly Button _removeKeyButton;
         private readonly Label _keyStatus;
         private readonly LinkLabel _redeemLink;
         private readonly Button _saveButton;
@@ -351,14 +352,10 @@ namespace OfficeInstaller
             _visioEdition.Enabled = source.InstallVisio;
             SelectChoice(_visioEdition, source.VisioEdition, "Pro");
 
-            _visioKey = NewKeyBox(source.VisioProductKey, "Visio 密钥（可选）");
-            _visioKey.Enabled = source.KmsEnabled;
-
             FlowLayoutPanel visioPanel = new FlowLayoutPanel();
             visioPanel.AutoSize = true;
             visioPanel.Controls.Add(_visio);
             visioPanel.Controls.Add(_visioEdition);
-            visioPanel.Controls.Add(_visioKey);
             _visio.CheckedChanged += delegate { _visioEdition.Enabled = _visio.Checked; };
             _visioRow = row;
             AddRow(table, ref row, "Visio", visioPanel);
@@ -378,14 +375,10 @@ namespace OfficeInstaller
             _projectEdition.Enabled = source.InstallProject;
             SelectChoice(_projectEdition, source.ProjectEdition, "Pro");
 
-            _projectKey = NewKeyBox(source.ProjectProductKey, "Project 密钥（可选）");
-            _projectKey.Enabled = source.KmsEnabled;
-
             FlowLayoutPanel projectPanel = new FlowLayoutPanel();
             projectPanel.AutoSize = true;
             projectPanel.Controls.Add(_project);
             projectPanel.Controls.Add(_projectEdition);
-            projectPanel.Controls.Add(_projectKey);
             _project.CheckedChanged += delegate { _projectEdition.Enabled = _project.Checked; };
             _projectRow = row;
             AddRow(table, ref row, "Project", projectPanel);
@@ -443,24 +436,31 @@ namespace OfficeInstaller
             portLabel.Margin = new Padding(8, 6, 4, 0);
             kmsPanel.Controls.Add(portLabel);
             kmsPanel.Controls.Add(_kmsPort);
-            _kmsEnabled.CheckedChanged += delegate
-            {
-                _kmsHost.Enabled = _kmsEnabled.Checked;
-                _kmsPort.Enabled = _kmsEnabled.Checked;
-                _productKey.Enabled = _kmsEnabled.Checked;
-                _visioKey.Enabled = _kmsEnabled.Checked;
-                _projectKey.Enabled = _kmsEnabled.Checked;
-            };
+            _kmsEnabled.CheckedChanged += delegate { UpdateKeyControlsEnabled(); };
             AddRow(table, ref row, "激活", kmsPanel);
 
-            _productKey = NewKeyBox(source.ActivationProductKey, "产品密钥（可选）");
-            _productKey.Width = 380;
-            _productKey.Margin = new Padding(0, 3, 0, 3);
-            _productKey.Enabled = source.KmsEnabled;
+            _keyInput = NewKeyBox(string.Empty, "输入产品密钥");
+            _keyInput.Width = 300;
+            _keyInput.Margin = new Padding(0, 3, 0, 3);
+            _keyInput.Enabled = source.KmsEnabled;
+            _keyInput.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    AddKeyFromInput();
+                }
+            };
+
+            _addKeyButton = new Button();
+            _addKeyButton.Text = "添加密钥";
+            MakeAutoSizeButton(_addKeyButton);
+            _addKeyButton.Click += delegate { AddKeyFromInput(); };
 
             FlowLayoutPanel keyPanel = new FlowLayoutPanel();
             keyPanel.AutoSize = true;
-            keyPanel.Controls.Add(_productKey);
+            keyPanel.Controls.Add(_keyInput);
+            keyPanel.Controls.Add(_addKeyButton);
 
             _saveProductKey = new CheckBox();
             _saveProductKey.Text = "保存到 INI（加密）";
@@ -490,7 +490,34 @@ namespace OfficeInstaller
             keyStatusPanel.Controls.Add(_keyStatus);
             keyStatusPanel.Controls.Add(_redeemLink);
             AddRow(table, ref row, "密钥状态", keyStatusPanel);
-            ReformatKeyBox(_productKey);
+
+            _keyList = new ListBox();
+            _keyList.Width = 480;
+            _keyList.Height = 66;
+            _keyList.IntegralHeight = false;
+            _keyList.HorizontalScrollbar = true;
+            _keyList.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Delete)
+                {
+                    RemoveSelectedKey();
+                }
+            };
+
+            _removeKeyButton = new Button();
+            _removeKeyButton.Text = "移除选中";
+            MakeAutoSizeButton(_removeKeyButton);
+            _removeKeyButton.Click += delegate { RemoveSelectedKey(); };
+
+            FlowLayoutPanel keyListPanel = new FlowLayoutPanel();
+            keyListPanel.AutoSize = true;
+            keyListPanel.Controls.Add(_keyList);
+            keyListPanel.Controls.Add(_removeKeyButton);
+            AddRow(table, ref row, "已添加密钥", keyListPanel);
+
+            LoadProductKeys();
+            UpdateKeyControlsEnabled();
+            ReformatKeyBox(_keyInput);
             UpdateKeyStatus();
 
             Panel scroll = new Panel();

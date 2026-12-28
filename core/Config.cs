@@ -52,11 +52,8 @@ namespace OfficeInstaller.Core
         public bool KmsEnabled = true;
         public string KmsHost = string.Empty;
         public int KmsPort = 1688;
-        public string ActivationProductKey = string.Empty;
-        /// <summary>Visio 附加项的产品密钥（仅 InstallVisio 时生效）。</summary>
-        public string VisioProductKey = string.Empty;
-        /// <summary>Project 附加项的产品密钥（仅 InstallProject 时生效）。</summary>
-        public string ProjectProductKey = string.Empty;
+        /// <summary>用户填写的产品密钥列表（每个产品一个密钥，按产品标记去重）。</summary>
+        public List<string> ProductKeys = new List<string>();
         /// <summary>是否把产品密钥加密后写回 INI；默认关闭。</summary>
         public bool SaveProductKey = false;
         public bool FailOnActivationError = false;
@@ -132,13 +129,14 @@ namespace OfficeInstaller.Core
                 cfg.KmsHost = ini.Get("activate", "KmsHost", string.Empty).Trim();
                 cfg.KmsPort = ini.GetInt("activate", "KmsPort", 1688);
                 string storedKey = ini.Get("activate", "ProductKey", string.Empty).Trim();
-                cfg.ActivationProductKey = LoadProtectedKey(ini, "ProductKey", "产品密钥", cfg);
-                cfg.VisioProductKey = LoadProtectedKey(ini, "VisioProductKey", "Visio 产品密钥", cfg);
-                cfg.ProjectProductKey = LoadProtectedKey(ini, "ProjectProductKey", "Project 产品密钥", cfg);
+                cfg.ProductKeys = SplitStoredKeys(
+                    LoadProtectedKey(ini.Get("activate", "ProductKey", string.Empty), "产品密钥", cfg));
+                AppendStoredKey(cfg.ProductKeys,
+                    LoadProtectedKey(ini.Get("activate", "VisioProductKey", string.Empty), "Visio 产品密钥", cfg));
+                AppendStoredKey(cfg.ProductKeys,
+                    LoadProtectedKey(ini.Get("activate", "ProjectProductKey", string.Empty), "Project 产品密钥", cfg));
                 cfg.SaveProductKey = ini.GetBool("activate", "SaveProductKey",
-                    !string.IsNullOrEmpty(storedKey) ||
-                    !string.IsNullOrEmpty(cfg.VisioProductKey) ||
-                    !string.IsNullOrEmpty(cfg.ProjectProductKey));
+                    !string.IsNullOrEmpty(storedKey) || cfg.ProductKeys.Count > 0);
                 cfg.FailOnActivationError = ini.GetBool("activate", "FailOnActivationError", false);
 
                 cfg.ShowProgress = ini.GetBool("ui", "Progress", true);
@@ -430,27 +428,55 @@ namespace OfficeInstaller.Core
                 KmsPort = 1688;
             }
 
-            if (!string.IsNullOrWhiteSpace(ActivationProductKey))
+            if (ProductKeys == null)
             {
-                ActivationProductKey = ActivationProductKey.Trim();
-                KeyLookupResult keyLookup = QuickSetup.MatchKey(ActivationProductKey);
+                ProductKeys = new List<string>();
+            }
+            List<string> cleanedKeys = new List<string>();
+            HashSet<string> seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> seenSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string rawKey in ProductKeys)
+            {
+                string key = (rawKey ?? string.Empty).Trim();
+                if (key.Length == 0)
+                {
+                    continue;
+                }
+                if (!ActivationRules.LooksLikeProductKey(key))
+                {
+                    Warn("有产品密钥格式不像 25 位密钥，已忽略");
+                    continue;
+                }
+                if (seenKeys.Contains(key))
+                {
+                    continue;
+                }
+                KeyLookupResult keyLookup = QuickSetup.MatchKey(key);
                 if (keyLookup.AccountBound)
                 {
-                    Warn("该密钥为绑定型（兑换）密钥，需登录 Microsoft 账户激活，不会用于 OSPP 安装");
-                    ActivationProductKey = string.Empty;
+                    Warn("有产品密钥为绑定型（兑换）密钥，需登录 Microsoft 账户激活，已忽略");
+                    continue;
                 }
-                if (!ActivationRules.IsLtsc(new[] { Product }))
+                string slot = keyLookup.Status == KeyLookupStatus.Recognized
+                    ? ProductCatalog.KeySlot(keyLookup.ProductId)
+                    : null;
+                if (slot != null && seenSlots.Contains(slot))
                 {
-                    Warn("产品密钥仅适用于批量版（LTSC/MAK），当前产品会跳过密钥激活");
+                    Warn("多个产品密钥指向同一个产品（" + slot + "），已只保留一个");
+                    continue;
                 }
-                else if (!ActivationRules.LooksLikeProductKey(ActivationProductKey))
+                if (slot != null)
                 {
-                    Warn("产品密钥格式不像 25 位密钥，请确认是否粘贴完整");
+                    seenSlots.Add(slot);
                 }
+                seenKeys.Add(key);
+                cleanedKeys.Add(key);
             }
-
-            VisioProductKey = NormalizeAddonKey(VisioProductKey, "Visio 产品密钥");
-            ProjectProductKey = NormalizeAddonKey(ProjectProductKey, "Project 产品密钥");
+            ProductKeys = cleanedKeys;
+            if (ProductKeys.Count > 0 && ActivationRules.IsSubscriptionProduct(Product))
+            {
+                Warn("Microsoft 365 订阅版不通过产品密钥激活，请登录 Microsoft 账户");
+            }
 
             if (string.IsNullOrEmpty(CachePath))
             {
@@ -557,96 +583,85 @@ namespace OfficeInstaller.Core
             if (InstallVisio)
             {
                 Product = ProductIdMapper.Visio(Product, VisioEdition);
-                if (!string.IsNullOrWhiteSpace(VisioProductKey))
-                {
-                    ActivationProductKey = VisioProductKey.Trim();
-                }
-                VisioProductKey = string.Empty;
                 InstallVisio = false;
             }
             else
             {
                 Product = ProductIdMapper.Project(Product, ProjectEdition);
-                if (!string.IsNullOrWhiteSpace(ProjectProductKey))
-                {
-                    ActivationProductKey = ProjectProductKey.Trim();
-                }
-                ProjectProductKey = string.Empty;
                 InstallProject = false;
             }
             SingleApps = new List<string>();
             ExcludedApps = new List<string>();
         }
 
-        /// <summary>
-        /// 实际要交给 OSPP 的密钥（主产品 + 已勾选的 Visio/Project 附加项）。
-        /// </summary>
+        /// <summary>实际要交给 OSPP 的产品密钥列表。</summary>
         public List<string> EffectiveActivationKeys()
         {
             List<string> keys = new List<string>();
-            AddKey(keys, ActivationProductKey);
-            if (InstallVisio)
+            foreach (string raw in ProductKeys)
             {
-                AddKey(keys, VisioProductKey);
-            }
-            if (InstallProject)
-            {
-                AddKey(keys, ProjectProductKey);
+                string value = (raw ?? string.Empty).Trim();
+                if (value.Length == 0)
+                {
+                    continue;
+                }
+                bool duplicate = false;
+                foreach (string existing in keys)
+                {
+                    if (string.Equals(existing, value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate)
+                {
+                    keys.Add(value);
+                }
             }
             return keys;
         }
 
-        private static void AddKey(List<string> keys, string key)
+        private static string LoadProtectedKey(string stored, string label, InstallConfig cfg)
         {
-            string value = (key ?? string.Empty).Trim();
+            string value = (stored ?? string.Empty).Trim();
             if (value.Length == 0)
-            {
-                return;
-            }
-            foreach (string existing in keys)
-            {
-                if (string.Equals(existing, value, StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-            }
-            keys.Add(value);
-        }
-
-        private static string LoadProtectedKey(IniFile ini, string name, string label, InstallConfig cfg)
-        {
-            string stored = ini.Get("activate", name, string.Empty).Trim();
-            if (stored.Length == 0)
             {
                 return string.Empty;
             }
             string plain;
-            if (SecretProtector.TryUnprotect(stored, out plain))
+            if (SecretProtector.TryUnprotect(value, out plain))
             {
-                return plain.Trim();
+                return (plain ?? string.Empty).Trim();
             }
             cfg.Warn("INI 中的" + label + "无法解密，已忽略");
             return string.Empty;
         }
 
-        private string NormalizeAddonKey(string key, string label)
+        private static List<string> SplitStoredKeys(string text)
         {
-            if (string.IsNullOrWhiteSpace(key))
+            List<string> keys = new List<string>();
+            if (string.IsNullOrWhiteSpace(text))
             {
-                return string.Empty;
+                return keys;
             }
-            string value = key.Trim();
-            KeyLookupResult lookup = QuickSetup.MatchKey(value);
-            if (lookup.AccountBound)
+            foreach (string part in text.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                Warn(label + "为绑定型（兑换）密钥，需登录 Microsoft 账户激活，不会用于 OSPP 安装");
-                return string.Empty;
+                string value = part.Trim();
+                if (value.Length > 0)
+                {
+                    keys.Add(value);
+                }
             }
-            if (!ActivationRules.LooksLikeProductKey(value))
+            return keys;
+        }
+
+        private static void AppendStoredKey(List<string> keys, string key)
+        {
+            if (!string.IsNullOrWhiteSpace(key))
             {
-                Warn(label + "格式不像 25 位密钥，请确认是否粘贴完整");
+                keys.Add(key.Trim());
             }
-            return value;
         }
 
         public string ProductAdd
@@ -721,6 +736,7 @@ namespace OfficeInstaller.Core
             copy.Languages = new List<string>(Languages);
             copy.ExcludedApps = new List<string>(ExcludedApps);
             copy.SingleApps = new List<string>(SingleApps);
+            copy.ProductKeys = new List<string>(ProductKeys);
             copy.ScanPaths = new List<string>(ScanPaths);
             copy.Warnings = new List<string>();
             return copy;

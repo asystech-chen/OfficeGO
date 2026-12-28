@@ -744,69 +744,70 @@ namespace OfficeInstaller.Tests
 
         private static void TestMultiProductKeys()
         {
-            string mainKey = "XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB";
-            string visioKey = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
-            string projectKey = "XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99";
+            string suiteKey = "XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB";
+            string suiteKey2 = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
+            string visioKey = "GBNHB-B2G3Q-G42YB-3MFC2-7CJCX";
+            string projectKey = "XB4W8-HQN7H-K9CPD-JQP9K-YD2WV";
+            string excelKey = "PNHDQ-RCXJD-9RBC9-XTBJY-FGHFT";
 
+            // 产品槽位：套件共用一个，Visio/Project/单个应用各自独立。
+            Equal("Office 套件", ProductCatalog.KeySlot("ProPlus2024Volume"));
+            Equal("Office 套件", ProductCatalog.KeySlot("Home2024Retail"));
+            Equal("Visio", ProductCatalog.KeySlot("VisioPro2024Volume"));
+            Equal("Project", ProductCatalog.KeySlot("ProjectStd2024Retail"));
+            Equal("Word", ProductCatalog.KeySlot("Word2024Retail"));
+            Equal("Excel", ProductCatalog.KeySlot("Excel2024Volume"));
+            Equal("Office 套件", QuickSetup.SlotForKey(suiteKey));
+            Equal("Visio", QuickSetup.SlotForKey(visioKey));
+            Equal("Project", QuickSetup.SlotForKey(projectKey));
+            Equal("Excel", QuickSetup.SlotForKey(excelKey));
+
+            // 两个 Office 套件密钥：只保留一个并提示。
             InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
             cfg.Product = "ProPlus2024Volume";
-            cfg.InstallVisio = true;
-            cfg.InstallProject = true;
-            cfg.ActivationProductKey = mainKey;
-            cfg.VisioProductKey = visioKey;
-            cfg.ProjectProductKey = projectKey;
+            cfg.ProductKeys = new List<string> { suiteKey, suiteKey2 };
             cfg.Normalize();
-            List<string> keys = cfg.EffectiveActivationKeys();
-            Equal(3, keys.Count);
-            Equal(mainKey, keys[0]);
-            Equal(visioKey, keys[1]);
-            Equal(projectKey, keys[2]);
+            Equal(1, cfg.ProductKeys.Count);
+            Equal(suiteKey, cfg.ProductKeys[0]);
+            True(cfg.Warnings.Count > 0, "重复套件密钥应提示");
 
-            // 未安装 Visio 时不使用 Visio 密钥。
-            cfg.InstallVisio = false;
+            // 套件 + Visio + Project + 单个应用：不同产品可同时保留。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.ProductKeys = new List<string> { suiteKey, visioKey, projectKey, excelKey };
+            cfg.Normalize();
+            Equal(4, cfg.EffectiveActivationKeys().Count);
+            Equal(0, cfg.Warnings.Count);
+
+            // 零售 + 批量密钥可混搭（不按批量/零售拒绝）。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Retail";
+            cfg.ProductKeys = new List<string> { suiteKey, visioKey };
+            cfg.Normalize();
             Equal(2, cfg.EffectiveActivationKeys().Count);
 
-            // 保存后加密写入 3 个密钥，读回一致。
+            // 同一密钥重复填写只交给 OSPP 一次。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.ProductKeys = new List<string> { suiteKey, suiteKey };
+            Equal(1, cfg.EffectiveActivationKeys().Count);
+
+            // 加密写入多个密钥并可读回。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.ProductKeys = new List<string> { suiteKey, visioKey, projectKey };
             cfg.SaveProductKey = true;
-            cfg.InstallVisio = true;
             string ini = IniWriter.Build(cfg);
-            True(ini.IndexOf(mainKey, StringComparison.Ordinal) < 0, "主密钥不应明文写入");
+            True(ini.IndexOf(suiteKey, StringComparison.Ordinal) < 0, "套件密钥不应明文写入");
             True(ini.IndexOf(visioKey, StringComparison.Ordinal) < 0, "Visio 密钥不应明文写入");
             True(ini.IndexOf(projectKey, StringComparison.Ordinal) < 0, "Project 密钥不应明文写入");
             string path = Path.Combine(NewTempDir(), "multi-key.ini");
             File.WriteAllText(path, ini);
             InstallConfig loaded = InstallConfig.Load(path, new CommandLine());
-            Equal(3, loaded.EffectiveActivationKeys().Count);
-            Equal(mainKey, loaded.ActivationProductKey);
-            Equal(visioKey, loaded.VisioProductKey);
-            Equal(projectKey, loaded.ProjectProductKey);
-
-            // 单独安装 Visio 时，Visio 密钥提升为主产品密钥。
-            cfg = InstallConfig.Load(null, new CommandLine());
-            cfg.Product = "ProPlus2024Volume";
-            cfg.ActivationProductKey = mainKey;
-            cfg.InstallVisio = true;
-            cfg.VisioProductKey = visioKey;
-            cfg.PromoteAddonsToStandalone();
-            Equal("VisioPro2024Volume", cfg.Product);
-            Equal(visioKey, cfg.ActivationProductKey);
-            Equal(string.Empty, cfg.VisioProductKey);
-            Equal(1, cfg.EffectiveActivationKeys().Count);
-
-            // 同一密钥重复填写只交给 OSPP 一次。
-            cfg = InstallConfig.Load(null, new CommandLine());
-            cfg.Product = "ProPlus2024Volume";
-            cfg.InstallVisio = true;
-            cfg.ActivationProductKey = mainKey;
-            cfg.VisioProductKey = mainKey;
-            Equal(1, cfg.EffectiveActivationKeys().Count);
-
-            // 绑定型附加项密钥应被忽略并提示。
-            cfg = InstallConfig.Load(null, new CommandLine());
-            cfg.VisioProductKey = "9GNC3-92HJP-FG7D7-PR6WR-37DYT";
-            cfg.Normalize();
-            Equal(string.Empty, cfg.VisioProductKey);
-            True(cfg.Warnings.Count > 0, "绑定型附加项密钥应产生提示");
+            Equal(3, loaded.ProductKeys.Count);
+            Equal(suiteKey, loaded.ProductKeys[0]);
+            Equal(visioKey, loaded.ProductKeys[1]);
+            Equal(projectKey, loaded.ProductKeys[2]);
         }
 
         private static void TestLtscDetection()
@@ -856,7 +857,7 @@ namespace OfficeInstaller.Tests
 
             InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
             cfg.Product = "ProPlus2024Volume";
-            cfg.ActivationProductKey = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
+            cfg.ProductKeys.Add("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH");
             cfg.Normalize();
             string ini = IniWriter.Build(cfg);
             True(ini.IndexOf("FXYTK", StringComparison.Ordinal) < 0, "密钥不得写入 INI");
@@ -864,7 +865,7 @@ namespace OfficeInstaller.Tests
 
             cfg = InstallConfig.Load(null, new CommandLine());
             cfg.Product = "O365ProPlusRetail";
-            cfg.ActivationProductKey = "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH";
+            cfg.ProductKeys.Add("FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH");
             cfg.Normalize();
             True(cfg.Warnings.Count > 0, "订阅版填密钥应提示不适用");
 
@@ -931,9 +932,9 @@ namespace OfficeInstaller.Tests
 
             InstallConfig bindingConfig = InstallConfig.Load(null, new CommandLine());
             bindingConfig.Product = "HomeBusiness2024Retail";
-            bindingConfig.ActivationProductKey = "9GNC3-92HJP-FG7D7-PR6WR-37DYT";
+            bindingConfig.ProductKeys.Add("9GNC3-92HJP-FG7D7-PR6WR-37DYT");
             bindingConfig.Normalize();
-            Equal(string.Empty, bindingConfig.ActivationProductKey);
+            Equal(0, bindingConfig.ProductKeys.Count);
             True(bindingConfig.Warnings.Count > 0, "绑定密钥应产生提示");
         }
 

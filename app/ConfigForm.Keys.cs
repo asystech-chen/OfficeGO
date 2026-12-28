@@ -82,7 +82,8 @@ namespace OfficeInstaller
             }
 
             _kmsEnabled.Checked = true;
-            _productKey.Text = key;
+            _keyInput.Text = string.Empty;
+            AddKeyEntry(key, true);
         }
 
         private TextBox NewKeyBox(string value, string cue)
@@ -121,7 +122,7 @@ namespace OfficeInstaller
                     box.Text = formatted;
                     box.SelectionStart = Math.Min(newCaret, formatted.Length);
                 }
-                if (box == _productKey)
+                if (box == _keyInput)
                 {
                     UpdateKeyStatus();
                 }
@@ -142,14 +143,14 @@ namespace OfficeInstaller
             {
                 _redeemLink.Visible = false;
             }
-            if (string.IsNullOrWhiteSpace(_productKey.Text))
+            if (string.IsNullOrWhiteSpace(_keyInput.Text))
             {
                 _keyStatus.ForeColor = Color.Gray;
-                _keyStatus.Text = "MAK/GVLK 或零售密钥；Microsoft 365 订阅请登录账户。默认不写入 INI，勾选后加密保存。";
+                _keyStatus.Text = "MAK/GVLK 或零售密钥；Microsoft 365 订阅请登录账户。可添加多个密钥；默认不写入 INI，勾选后加密保存。";
                 return;
             }
 
-            KeyLookupResult match = QuickSetup.MatchKey(_productKey.Text);
+            KeyLookupResult match = QuickSetup.MatchKey(_keyInput.Text);
             if (match.Status == KeyLookupStatus.Recognized)
             {
                 _keyStatus.ForeColor = Color.ForestGreen;
@@ -173,31 +174,62 @@ namespace OfficeInstaller
             }
         }
 
-        /// <summary>Blocks the OK path when any visible key box is malformed.</summary>
-        private bool ValidateProductKey()
+        private sealed class KeyEntry
         {
-            return ValidateKeyBox(_productKey, "产品密钥", true) &&
-                   ValidateKeyBox(_visioKey, "Visio 密钥", _visioAvailable) &&
-                   ValidateKeyBox(_projectKey, "Project 密钥", _projectAvailable);
+            public string Key;
+            public string Slot;
+
+            public override string ToString()
+            {
+                return (string.IsNullOrEmpty(Slot) ? "未识别产品" : Slot) + "　" + Key;
+            }
         }
 
-        private bool ValidateKeyBox(TextBox box, string label, bool available)
+        private void UpdateKeyControlsEnabled()
         {
-            if (box == null || !available)
+            bool enabled = _kmsEnabled == null || _kmsEnabled.Checked;
+            if (_keyInput != null) _keyInput.Enabled = enabled;
+            if (_addKeyButton != null) _addKeyButton.Enabled = enabled;
+            if (_keyList != null) _keyList.Enabled = enabled;
+            if (_removeKeyButton != null) _removeKeyButton.Enabled = enabled;
+        }
+
+        private void LoadProductKeys()
+        {
+            foreach (string key in _source.ProductKeys)
             {
-                return true;
+                AddKeyEntry(key, false);
             }
-            string text = box.Text;
-            if (string.IsNullOrWhiteSpace(text))
+        }
+
+        private bool AddKeyFromInput()
+        {
+            if (string.IsNullOrWhiteSpace(_keyInput.Text))
             {
-                return true;
+                return false;
             }
+            if (!AddKeyEntry(_keyInput.Text, true))
+            {
+                _keyInput.Focus();
+                return false;
+            }
+            _keyInput.Text = string.Empty;
+            UpdateKeyStatus();
+            return true;
+        }
+
+        /// <summary>
+        /// Adds a key to the labeled list. Recognized keys carry a product slot;
+        /// two keys for the same slot are rejected in interactive mode.
+        /// </summary>
+        private bool AddKeyEntry(string text, bool interactive)
+        {
             string canonical;
             string digits;
             string error = ProductKeyFormat.Validate(text, out canonical, out digits);
             if (error == null)
             {
-                KeyLookupResult match = QuickSetup.MatchKey(text);
+                KeyLookupResult match = QuickSetup.MatchKey(canonical);
                 if (match.Status == KeyLookupStatus.WindowsKey)
                 {
                     error = match.Message;
@@ -206,14 +238,66 @@ namespace OfficeInstaller
                 {
                     error = match.Message;
                 }
+                else if (match.AccountBound)
+                {
+                    error = "该密钥为绑定型（兑换）密钥，无需填写；安装后在 Office 登录 Microsoft 账户激活。";
+                }
+                else
+                {
+                    string slot = match.Status == KeyLookupStatus.Recognized
+                        ? ProductCatalog.KeySlot(match.ProductId)
+                        : null;
+                    foreach (object item in _keyList.Items)
+                    {
+                        KeyEntry existing = item as KeyEntry;
+                        if (existing == null)
+                        {
+                            continue;
+                        }
+                        if (string.Equals(existing.Key, canonical, StringComparison.OrdinalIgnoreCase))
+                        {
+                            error = "该密钥已经在列表中。";
+                            break;
+                        }
+                        if (slot != null &&
+                            string.Equals(existing.Slot, slot, StringComparison.OrdinalIgnoreCase))
+                        {
+                            error = "这个密钥和已添加的密钥都标记为「" + slot +
+                                    "」，同一个产品只能保留一个密钥。\r\n请移除其中一个后再添加。";
+                            break;
+                        }
+                    }
+                    if (error == null)
+                    {
+                        _keyList.Items.Add(new KeyEntry { Key = canonical, Slot = slot });
+                        return true;
+                    }
+                }
             }
-            if (error == null)
+            if (interactive)
             {
-                return true;
+                MessageBox.Show(this, error, "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            MessageBox.Show(this, error, label, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            box.Focus();
             return false;
+        }
+
+        private void RemoveSelectedKey()
+        {
+            int index = _keyList.SelectedIndex;
+            if (index >= 0)
+            {
+                _keyList.Items.RemoveAt(index);
+            }
+        }
+
+        /// <summary>Pulls a pending key from the input box, blocking malformed input.</summary>
+        private bool ValidateProductKey()
+        {
+            if (!string.IsNullOrWhiteSpace(_keyInput.Text))
+            {
+                return AddKeyFromInput();
+            }
+            return true;
         }
 
         /// <summary>Checks exactly the given components and unchecks the rest.</summary>

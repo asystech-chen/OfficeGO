@@ -57,29 +57,14 @@ namespace OfficeInstaller.Core
             sb.AppendLine("KmsPort=" + cfg.KmsPort);
             sb.AppendLine("; 勾选保存后，产品密钥以加密形式写入（防明文，仅此而已）");
             sb.AppendLine("SaveProductKey=" + Bool(cfg.SaveProductKey));
-            if (cfg.SaveProductKey && !string.IsNullOrEmpty(cfg.ActivationProductKey))
+            if (cfg.SaveProductKey && cfg.ProductKeys != null && cfg.ProductKeys.Count > 0)
             {
-                sb.AppendLine("ProductKey=" + SecretProtector.Protect(cfg.ActivationProductKey));
+                sb.AppendLine("ProductKey=" + SecretProtector.Protect(
+                    string.Join(",", cfg.ProductKeys.ToArray())));
             }
             else
             {
                 sb.AppendLine("ProductKey=");
-            }
-            if (cfg.SaveProductKey && !string.IsNullOrEmpty(cfg.VisioProductKey))
-            {
-                sb.AppendLine("VisioProductKey=" + SecretProtector.Protect(cfg.VisioProductKey));
-            }
-            else
-            {
-                sb.AppendLine("VisioProductKey=");
-            }
-            if (cfg.SaveProductKey && !string.IsNullOrEmpty(cfg.ProjectProductKey))
-            {
-                sb.AppendLine("ProjectProductKey=" + SecretProtector.Protect(cfg.ProjectProductKey));
-            }
-            else
-            {
-                sb.AppendLine("ProjectProductKey=");
             }
             sb.AppendLine("FailOnActivationError=" + Bool(cfg.FailOnActivationError));
             sb.AppendLine();

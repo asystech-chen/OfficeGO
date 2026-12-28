@@ -597,11 +597,11 @@ namespace OfficeInstaller
             _version.Width = Scale(220);
             _visioEdition.Width = Scale(150);
             _projectEdition.Width = Scale(150);
-            _visioKey.Width = Scale(240);
-            _projectKey.Width = Scale(240);
             _kmsHost.Width = Scale(240);
             _kmsPort.Width = Scale(80);
-            _productKey.Width = Scale(380);
+            _keyInput.Width = Scale(300);
+            _keyList.Width = Scale(480);
+            _keyList.Height = Math.Max(Scale(60), _keyList.ItemHeight * 3 + 2);
             _keyStatus.MaximumSize = new Size(Scale(350), 0);
 
             // Mixed rows (KMS host/port, version + status + button) would

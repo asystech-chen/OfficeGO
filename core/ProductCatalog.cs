@@ -412,6 +412,38 @@ namespace OfficeInstaller.Core
             return BuildApps(access, publisher, true, teams, lync, groove);
         }
 
+        /// <summary>
+        /// "产品槽位"：同一槽位只能保留一个产品密钥。
+        /// Office 套件共用一个槽位；Visio/Project 各一个；单个应用按 app 区分。
+        /// </summary>
+        public static string KeySlot(string productId)
+        {
+            if (string.IsNullOrWhiteSpace(productId))
+            {
+                return null;
+            }
+            ProductEntry entry = Find(productId);
+            string value = (entry != null ? entry.Id : productId).Trim().ToLowerInvariant();
+            if (value.StartsWith("visio"))
+            {
+                return "Visio";
+            }
+            if (value.StartsWith("project"))
+            {
+                return "Project";
+            }
+            if (value.StartsWith("skypeforbusiness") || value.StartsWith("lync"))
+            {
+                return "Skype for Business";
+            }
+            string single = SingleApp(value);
+            if (single != null)
+            {
+                return single;
+            }
+            return "Office 套件";
+        }
+
         private static string SingleApp(string v)
         {
             if (v.StartsWith("word")) return "Word";

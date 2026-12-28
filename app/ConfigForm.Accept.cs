@@ -141,22 +141,16 @@ namespace OfficeInstaller
             config.KmsEnabled = _kmsEnabled.Checked;
             config.KmsHost = _kmsHost.Text.Trim();
             config.KmsPort = (int)_kmsPort.Value;
-            config.ActivationProductKey = _productKey.Text.Trim();
-            config.VisioProductKey = config.InstallVisio ? _visioKey.Text.Trim() : string.Empty;
-            config.ProjectProductKey = config.InstallProject ? _projectKey.Text.Trim() : string.Empty;
+            config.ProductKeys = new List<string>();
+            foreach (object item in _keyList.Items)
+            {
+                KeyEntry entry = item as KeyEntry;
+                if (entry != null)
+                {
+                    config.ProductKeys.Add(entry.Key);
+                }
+            }
             config.SaveProductKey = _saveProductKey.Checked;
-            if (QuickSetup.MatchKey(config.ActivationProductKey).AccountBound)
-            {
-                config.ActivationProductKey = string.Empty;
-            }
-            if (QuickSetup.MatchKey(config.VisioProductKey).AccountBound)
-            {
-                config.VisioProductKey = string.Empty;
-            }
-            if (QuickSetup.MatchKey(config.ProjectProductKey).AccountBound)
-            {
-                config.ProjectProductKey = string.Empty;
-            }
 
             // 上面的套件组件一个都没勾时，若勾了 Visio / Project，就把它们作为
             // 独立产品安装（不附带主套件）。把其中一个提升为主产品，其余仍按
