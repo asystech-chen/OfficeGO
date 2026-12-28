@@ -55,6 +55,9 @@ namespace OfficeInstaller
         private readonly CheckedListBox _components;
         private TableLayoutPanel _table;
         private Panel _scroll;
+        private TableLayoutPanel _activationTable;
+        private Panel _activationScroll;
+        private TabControl _tabs;
         private FlowLayoutPanel _buttons;
         private int _componentsRow = -1;
         private int _visioRow = -1;
@@ -142,17 +145,10 @@ namespace OfficeInstaller
             AutoScroll = false;
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
 
-            TableLayoutPanel table = new TableLayoutPanel();
-            _table = table;
             // Undocked + AutoSize inside a scrolling panel: rows that appear
             // later (Visio/Project) grow the panel instead of being clipped.
-            table.Dock = DockStyle.None;
-            table.Location = new Point(0, 0);
-            table.AutoSize = false;
-            table.ColumnCount = 2;
-            table.Padding = new Padding(14, 12, 14, 8);
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            TableLayoutPanel table = NewConfigTable();
+            _table = table;
 
             int row = 0;
 
@@ -405,6 +401,11 @@ namespace OfficeInstaller
             _desktopShortcuts.AutoSize = true;
             AddRow(table, ref row, "快捷方式", _desktopShortcuts);
 
+            // 激活相关设置单独放在第二个选项卡。
+            TableLayoutPanel activationTable = NewConfigTable();
+            _activationTable = activationTable;
+            int activationRow = 0;
+
             _kmsEnabled = new CheckBox();
             _kmsEnabled.Text = "安装后尝试激活";
             _kmsEnabled.Checked = source.KmsEnabled;
@@ -437,7 +438,7 @@ namespace OfficeInstaller
             kmsPanel.Controls.Add(portLabel);
             kmsPanel.Controls.Add(_kmsPort);
             _kmsEnabled.CheckedChanged += delegate { UpdateKeyControlsEnabled(); };
-            AddRow(table, ref row, "激活", kmsPanel);
+            AddRow(activationTable, ref activationRow, "激活", kmsPanel);
 
             _keyInput = NewKeyBox(string.Empty, "输入产品密钥");
             _keyInput.Width = 300;
@@ -469,7 +470,7 @@ namespace OfficeInstaller
             _saveProductKey.Margin = new Padding(10, 4, 0, 0);
             keyPanel.Controls.Add(_saveProductKey);
 
-            AddRow(table, ref row, "产品密钥（可选）", keyPanel);
+            AddRow(activationTable, ref activationRow, "产品密钥（可选）", keyPanel);
 
             _keyStatus = new Label();
             _keyStatus.AutoSize = true;
@@ -489,7 +490,7 @@ namespace OfficeInstaller
             keyStatusPanel.WrapContents = true;
             keyStatusPanel.Controls.Add(_keyStatus);
             keyStatusPanel.Controls.Add(_redeemLink);
-            AddRow(table, ref row, "密钥状态", keyStatusPanel);
+            AddRow(activationTable, ref activationRow, "密钥状态", keyStatusPanel);
 
             _keyList = new ListBox();
             _keyList.Width = 480;
@@ -513,20 +514,31 @@ namespace OfficeInstaller
             keyListPanel.AutoSize = true;
             keyListPanel.Controls.Add(_keyList);
             keyListPanel.Controls.Add(_removeKeyButton);
-            AddRow(table, ref row, "已添加密钥", keyListPanel);
+            AddRow(activationTable, ref activationRow, "已添加密钥", keyListPanel);
 
             LoadProductKeys();
             UpdateKeyControlsEnabled();
             ReformatKeyBox(_keyInput);
             UpdateKeyStatus();
 
-            Panel scroll = new Panel();
+            Panel scroll = NewScrollPanel(table);
             _scroll = scroll;
-            scroll.Dock = DockStyle.Fill;
-            scroll.AutoScroll = true;
-            scroll.Controls.Add(table);
-            scroll.Resize += delegate { LayoutTable(); };
-            Controls.Add(scroll);
+            Panel activationScroll = NewScrollPanel(activationTable);
+            _activationScroll = activationScroll;
+
+            TabPage installTab = new TabPage("安装");
+            installTab.UseVisualStyleBackColor = true;
+            installTab.Controls.Add(scroll);
+            TabPage activationTab = new TabPage("激活");
+            activationTab.UseVisualStyleBackColor = true;
+            activationTab.Controls.Add(activationScroll);
+
+            TabControl tabs = new TabControl();
+            _tabs = tabs;
+            tabs.Dock = DockStyle.Fill;
+            tabs.TabPages.Add(installTab);
+            tabs.TabPages.Add(activationTab);
+            Controls.Add(tabs);
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();
             _buttons = buttons;
@@ -656,6 +668,10 @@ namespace OfficeInstaller
                 {
                     _scroll.HorizontalScroll.Value = 0;
                 }
+                if (_activationScroll != null)
+                {
+                    _activationScroll.HorizontalScroll.Value = 0;
+                }
             };
             DpiChanged += delegate
             {
@@ -663,6 +679,29 @@ namespace OfficeInstaller
                 ApplyDpiSizes();
                 ScheduleFitWindow();
             };
+        }
+
+        private static TableLayoutPanel NewConfigTable()
+        {
+            TableLayoutPanel table = new TableLayoutPanel();
+            table.Dock = DockStyle.None;
+            table.Location = new Point(0, 0);
+            table.AutoSize = false;
+            table.ColumnCount = 2;
+            table.Padding = new Padding(14, 12, 14, 8);
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            return table;
+        }
+
+        private Panel NewScrollPanel(TableLayoutPanel table)
+        {
+            Panel scroll = new Panel();
+            scroll.Dock = DockStyle.Fill;
+            scroll.AutoScroll = true;
+            scroll.Controls.Add(table);
+            scroll.Resize += delegate { LayoutTable(); };
+            return scroll;
         }
     }
 }
