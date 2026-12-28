@@ -32,7 +32,7 @@ namespace OfficeInstaller.Core
         public bool ScanDrives = true;
         public string Prefer = "Auto";          // Auto | Offline | Online
         public bool OfflineOnly = false;
-        public string DownloadMode = "Auto";     // Auto | DownloadThenInstall | DownloadOnly
+        public string DownloadMode = "Auto";     // Auto | DownloadThenInstall | Streaming | DownloadOnly(legacy)
         public string CachePath = string.Empty;
         public bool KeepSource = true;
         public int Threads = 8;
@@ -378,6 +378,12 @@ namespace OfficeInstaller.Core
                      string.Equals(mode, "onlydownload", StringComparison.OrdinalIgnoreCase))
             {
                 DownloadMode = "DownloadOnly";
+            }
+            else if (string.Equals(mode, "streaming", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(mode, "stream", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(mode, "streaminginstall", StringComparison.OrdinalIgnoreCase))
+            {
+                DownloadMode = "Streaming";
             }
             else if (string.Equals(mode, "auto", StringComparison.OrdinalIgnoreCase) || mode.Length == 0)
             {

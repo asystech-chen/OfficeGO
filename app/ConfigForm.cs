@@ -388,9 +388,9 @@ namespace OfficeInstaller
             _downloadMode = NewCombo(false);
             _downloadMode.Items.AddRange(new object[]
             {
-                new Choice("自动（离线优先）", "Auto"),
-                new Choice("先下载后安装（完整包）", "DownloadThenInstall"),
-                new Choice("仅下载，不安装", "DownloadOnly")
+                new Choice("自动", "Auto"),
+                new Choice("先下载后安装", "DownloadThenInstall"),
+                new Choice("边下载边安装", "Streaming")
             });
             SelectChoice(_downloadMode, source.DownloadMode, "Auto");
             AddRow(table, ref row, "下载模式", _downloadMode);

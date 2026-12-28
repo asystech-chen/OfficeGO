@@ -258,10 +258,11 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 3. 扫描离线包
 4. 决定版本（见下表）
 5. 决定来源：
-   - 有匹配的完整离线包 -> 离线安装（不受 DownloadMode 影响；只有 `Prefer=Online` 会忽略它）
+   - Streaming（边下载边安装）-> 忽略离线包，只下载 C2R 引导，由 OfficeClickToRun 从 CDN 流式安装
+   - Auto / DownloadThenInstall 且有匹配的完整离线包 -> 离线安装（只有 `Prefer=Online` 会忽略它）
    - 无离线包 + Auto -> 只下载 C2R 引导，启动 OfficeClickToRun 由 CDN 完成安装
    - 无离线包 + DownloadThenInstall -> 下载完整包（显示进度）后安装
-   - 无离线包 + DownloadOnly -> 下载完整包（显示进度）后退出
+   - DownloadOnly（旧模式）-> 下载完整包后退出
    - 需要重新下载时，删掉包里的 `Office` 目录即可
 6. 解压 i*.cab 到 %CommonProgramFiles%\Microsoft Shared\ClickToRun
 7. 隐藏运行 OfficeClickToRun.exe：
@@ -308,9 +309,10 @@ x86 把 `64` 换成 `32`、`x64` 换成 `x86`。
 
 | 模式 | 离线包存在时 | 无离线包时 | 是否安装 |
 |---|---|---|---|
-| `Auto` | 直接使用 | 流式安装 | 是 |
-| `DownloadThenInstall` | 直接使用 | 下载完整包后安装 | 是 |
-| `DownloadOnly` | 直接使用（不再下载） | 下载完整包后退出 | 否 |
+| `Auto`（自动） | 直接使用 | 边下载边安装（流式） | 是 |
+| `DownloadThenInstall`（先下载后安装） | 直接使用 | 下载完整包后安装 | 是 |
+| `Streaming`（边下载边安装） | 忽略，走 CDN 流式 | 边下载边安装（流式） | 是 |
+| `DownloadOnly`（兼容旧用法） | 直接使用（不再下载） | 下载完整包后退出 | 否 |
 
 下载目录：`CachePath` → 当前目录（可写时）→ `%ProgramData%\OfficeGO\Source`，支持断点续传；这个目录本身可以当离线包复用。
 
@@ -586,7 +588,7 @@ OSPP.VBS /dstatus          复核
 | 键 | 接受值 |
 |---|---|
 | `Prefer` | `Auto` / `Offline` / `Online` |
-| `DownloadMode` | `Auto` / `DownloadThenInstall`（`Download`、`Download-Then-Install`） / `DownloadOnly`（`Download-Only`） |
+| `DownloadMode` | `Auto` / `DownloadThenInstall`（`Download`、`Download-Then-Install`） / `Streaming`（`Stream`） / `DownloadOnly`（`Download-Only`，兼容旧用法） |
 | `DownloadThenInstall` / `DownloadOnly` / `OnlyDownload` | 布尔值，等价于对应的 DownloadMode |
 | `VisioEdition` | `Pro` / `Professional` / `Std` / `Standard` |
 | `ProjectEdition` | 同上 |

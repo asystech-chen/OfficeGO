@@ -626,6 +626,13 @@ namespace OfficeInstaller.Tests
             cfg = InstallConfig.Load(ini, CommandLine.Parse(new[] { "--download" }));
             Equal("DownloadThenInstall", cfg.DownloadMode);
 
+            cfg = InstallConfig.Load(
+                WriteIni("[source]\nDownloadMode=Streaming\n"), new CommandLine());
+            Equal("Streaming", cfg.DownloadMode);
+            cfg = InstallConfig.Load(
+                WriteIni("[source]\nDownloadMode=stream\n"), new CommandLine());
+            Equal("Streaming", cfg.DownloadMode);
+
             string iniFlag = WriteIni("[source]\nDownloadOnly=True\n");
             cfg = InstallConfig.Load(iniFlag, new CommandLine());
             Equal("DownloadOnly", cfg.DownloadMode);

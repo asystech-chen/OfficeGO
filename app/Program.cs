@@ -154,11 +154,15 @@ namespace OfficeInstaller
                     return 5;
                 }
 
-                // A complete local package wins regardless of DownloadMode.
-                // Only Prefer=Online asks for a fresh network copy. Users who
-                // want to refresh simply delete the Office folder.
+                // A complete local package wins for Auto / DownloadThenInstall.
+                // Streaming always uses the CDN bootstrap, and Prefer=Online
+                // asks for a fresh network copy. Users who want to refresh an
+                // offline package simply delete the Office folder.
+                bool forceStreaming = string.Equals(
+                    cfg.DownloadMode, "Streaming", StringComparison.OrdinalIgnoreCase);
                 C2RSource chosen = null;
-                if (!string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase))
+                if (!forceStreaming &&
+                    !string.Equals(cfg.Prefer, "Online", StringComparison.OrdinalIgnoreCase))
                 {
                     chosen = SourceScanner.FindBest(sources, version, cfg.InstallArch, cfg.Languages);
                 }

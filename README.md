@@ -85,9 +85,10 @@ OfficeGO.exe --ini X:\a.ini  指定 INI
 
 | 命令行 | INI | 行为 |
 |---|---|---|
-| `--download` | `DownloadMode=DownloadThenInstall` | 有完整离线包时直接安装；否则先下载到缓存再安装 |
-| `--download-only` | `DownloadMode=DownloadOnly` | 有完整离线包时直接退出；否则只下载，不安装 |
-| （默认） | `DownloadMode=Auto` | 离线优先，缺包时在线流式安装 |
+| （默认） | `DownloadMode=Auto` | 自动：有完整离线包时直接安装，否则在线流式安装 |
+| `--download` | `DownloadMode=DownloadThenInstall` | 先下载后安装：有完整离线包时直接安装；否则先下载完整包再安装 |
+| （配置窗口） | `DownloadMode=Streaming` | 边下载边安装：始终只下 C2R 引导，由 OfficeClickToRun 从 CDN 流式安装（失败回退完整下载） |
+| `--download-only` | `DownloadMode=DownloadOnly` | 兼容旧用法：只下载，不安装 |
 
 也兼容 `DownloadThenInstall=True` / `DownloadOnly=True` 两个布尔开关。
 
