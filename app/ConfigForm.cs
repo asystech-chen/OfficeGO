@@ -63,9 +63,12 @@ namespace OfficeInstaller
         private Button _uninstallNormalButton;
         private Button _uninstallCleanButton;
         private CheckBox _uninstallAllCheck;
+        private TableLayoutPanel _aboutTable;
+        private Panel _aboutScroll;
         private TabControl _tabs;
         private TabPage _installTab;
         private TabPage _activationTab;
+        private TabPage _aboutTab;
         private FlowLayoutPanel _buttons;
         private int _componentsRow = -1;
         private int _visioRow = -1;
@@ -94,6 +97,7 @@ namespace OfficeInstaller
         private int _compactWidthInstall;
         private int _compactWidthActivation;
         private int _compactWidthUninstall;
+        private int _compactWidthAbout;
         private readonly Dictionary<Control, Padding> _designMargins = new Dictionary<Control, Padding>();
         private readonly Dictionary<Control, Padding> _designPaddings = new Dictionary<Control, Padding>();
         private const int DesignMinWidth = 680;
@@ -636,12 +640,54 @@ namespace OfficeInstaller
             uninstallTab.UseVisualStyleBackColor = true;
             uninstallTab.Controls.Add(uninstallScroll);
 
+            TableLayoutPanel aboutTable = NewConfigTable();
+            _aboutTable = aboutTable;
+            int aboutRow = 0;
+
+            Version appVersion = typeof(ConfigForm).Assembly.GetName().Version;
+            Label aboutVersion = new Label();
+            aboutVersion.Text = "OfficeGO " + (appVersion == null
+                ? "0.8.0"
+                : appVersion.Major + "." + appVersion.Minor + "." + appVersion.Build);
+            aboutVersion.AutoSize = true;
+            AddRow(aboutTable, ref aboutRow, "版本", aboutVersion);
+
+            Label aboutAuthor = new Label();
+            aboutAuthor.Text = "ASYS科技";
+            aboutAuthor.AutoSize = true;
+            AddRow(aboutTable, ref aboutRow, "作者", aboutAuthor);
+
+            LinkLabel aboutBili = new LinkLabel();
+            aboutBili.Text = "https://space.bilibili.com/1052798387";
+            aboutBili.AutoSize = true;
+            aboutBili.LinkClicked += delegate { OpenUrl("https://space.bilibili.com/1052798387"); };
+            AddRow(aboutTable, ref aboutRow, "B站主页", aboutBili);
+
+            LinkLabel aboutSite = new LinkLabel();
+            aboutSite.Text = "https://asystech.cn";
+            aboutSite.AutoSize = true;
+            aboutSite.LinkClicked += delegate { OpenUrl("https://asystech.cn"); };
+            AddRow(aboutTable, ref aboutRow, "官网", aboutSite);
+
+            Label aboutCopyright = new Label();
+            aboutCopyright.Text = "© 2026 ASYS科技";
+            aboutCopyright.AutoSize = true;
+            AddRow(aboutTable, ref aboutRow, "版权声明", aboutCopyright);
+
+            Panel aboutScroll = NewScrollPanel(aboutTable);
+            _aboutScroll = aboutScroll;
+            TabPage aboutTab = new TabPage("关于");
+            _aboutTab = aboutTab;
+            aboutTab.UseVisualStyleBackColor = true;
+            aboutTab.Controls.Add(aboutScroll);
+
             TabControl tabs = new TabControl();
             _tabs = tabs;
             tabs.Dock = DockStyle.Fill;
             tabs.TabPages.Add(installTab);
             tabs.TabPages.Add(activationTab);
             tabs.TabPages.Add(uninstallTab);
+            tabs.TabPages.Add(aboutTab);
             Controls.Add(tabs);
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();
@@ -677,13 +723,6 @@ namespace OfficeInstaller
             buttons.Controls.Add(saveOnly);
             buttons.Controls.Add(odtButton);
             buttons.Controls.Add(start);
-
-            LinkLabel author = new LinkLabel();
-            author.Text = "© 2026 ASYS科技  |  B站主页";
-            author.AutoSize = true;
-            author.Margin = new Padding(12, 10, 0, 0);
-            author.LinkClicked += delegate { OpenUrl("https://space.bilibili.com/1052798387"); };
-            buttons.Controls.Add(author);
 
             Controls.Add(buttons);
 
