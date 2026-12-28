@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Management;
 using System.Reflection;
@@ -92,6 +93,8 @@ namespace OfficeInstaller
             {
                 int problemsBefore = problems.Count;
                 Report(progress, "卸载当前安装的 Office", "正在执行 OfficeClickToRun 卸载…", 10, 1);
+                // Unpin shortcuts while their targets are still valid.
+                DeleteShortcuts(log);
                 int exitCode = -1;
                 if (string.IsNullOrEmpty(arpCommand))
                 {
@@ -538,6 +541,7 @@ namespace OfficeInstaller
 
             DeleteClickToRunRegistry(log);
             DeleteArpEntries(log);
+            DeleteShortcuts(log);
             DeleteFiles(log, problems);
 
             log.Info("彻底清理结束");
@@ -757,6 +761,449 @@ namespace OfficeInstaller
                 catch (Exception ex)
                 {
                     log.Warn("删除文件失败: " + file + " | " + ex.Message);
+                }
+            }
+        }
+
+        // IsC2R markers from OfficeScrubber's OffScrubC2R.vbs.
+        private static readonly string[] OfficeC2RMarkers =
+        {
+            @"\root\office1",
+            @"microsoft office\root\",
+            @"microsoft office 15",
+            @"microsoft office 16",
+            @"\microsoft shared\clicktorun",
+            @"\microsoft office\packagemanifests",
+            @"\microsoft office\packagesunrisepolicies"
+        };
+
+        private static readonly string[] OfficeMsiSkuTokens =
+        {
+            "007E", "008F", "008C", "24E1", "237A", "00DD"
+        };
+
+        private static readonly string[] UnpinVerbs =
+        {
+            "unpin from taskbar", "unpin from start menu",
+            "von taskleiste lösen", "vom startmenü lösen",
+            "détacher du barre des tâches", "détacher de la barre des tâches",
+            "désépingler du menu démarrer", "supprimer du menu démarrer",
+            "détacher du menu démarrer", "détacher de la menu démarrer",
+            "desanclar de la barra de tareas",
+            "ta bort från aktivitetsfältet",
+            "frigør fra proceslinje", "frigør fra proceslinjen",
+            "odepnout z hlavního panelu", "odepnout z nabídky start",
+            "van de taakbalk losmaken", "van het menu start losmaken",
+            "losmaken van menu start",
+            "poista kiinnitys tehtäväpalkista", "poista kiinnitys käynnistä-valikosta",
+            "rimuovi dalla barra delle applicazioni",
+            "irrota aloitusvalikosta",
+            "从「开始」菜单解锁", "從 [開始] 功能表取消釘選",
+            "タスク バーに表示しない(K)", "작업 표시줄에서 제거(K)",
+            "Открепить от панели задач", "Ξεκαρφίτσωμα από το μενού Έναρξη",
+            "בטל הצמדה לתפריט התחלה",
+            "从任务栏取消固定", "从开始菜单取消固定"
+        };
+
+        /// <summary>
+        /// Port of OfficeScrubber's CleanShortcuts: recursively scan the
+        /// all-users folder (ProgramData) and every user profile for .lnk
+        /// files, decide by the shortcut target whether it belongs to Office
+        /// (C2R install paths or an Office MSI product code), unpin it from the
+        /// taskbar/Start Menu and delete it, then remove empty folders.
+        /// </summary>
+        private static void DeleteShortcuts(Logger log)
+        {
+            List<string> roots = new List<string>();
+            string allUsers = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            if (!string.IsNullOrEmpty(allUsers) && Directory.Exists(allUsers))
+            {
+                roots.Add(allUsers);
+            }
+            string profiles = ProfilesDirectory();
+            if (!string.IsNullOrEmpty(profiles) && Directory.Exists(profiles))
+            {
+                roots.Add(profiles);
+            }
+
+            HashSet<string> visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string root in roots)
+            {
+                ScanShortcuts(root, log, visited);
+            }
+        }
+
+        private static string ProfilesDirectory()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"))
+                {
+                    if (key != null)
+                    {
+                        string value = key.GetValue("ProfilesDirectory") as string;
+                        if (!string.IsNullOrEmpty(value))
+                        {
+                            return Environment.ExpandEnvironmentVariables(value);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fall through to the default location.
+            }
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return string.IsNullOrEmpty(userProfile) ? null : Path.GetDirectoryName(userProfile);
+        }
+
+        private static void ScanShortcuts(string folder, Logger log, HashSet<string> visited)
+        {
+            if (string.IsNullOrEmpty(folder) || !visited.Add(folder))
+            {
+                return;
+            }
+            DirectoryInfo info;
+            try
+            {
+                info = new DirectoryInfo(folder);
+                if (!info.Exists)
+                {
+                    return;
+                }
+                // Skip reparse points (junctions such as "Application Data") so
+                // the walk cannot loop.
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    return;
+                }
+            }
+            catch
+            {
+                return;
+            }
+
+            try
+            {
+                foreach (FileInfo file in info.EnumerateFiles("*.lnk"))
+                {
+                    if (file.FullName.IndexOf("recentplaces", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        continue;
+                    }
+                    HandleShortcut(file, log);
+                }
+            }
+            catch
+            {
+                // Access errors: keep scanning the rest.
+            }
+
+            try
+            {
+                foreach (DirectoryInfo child in info.EnumerateDirectories())
+                {
+                    ScanShortcuts(child.FullName, log, visited);
+                }
+            }
+            catch
+            {
+                // Access errors: skip the remaining children.
+            }
+        }
+
+        private static void HandleShortcut(FileInfo file, Logger log)
+        {
+            string target = ReadShortcutTarget(file.FullName);
+            if (string.IsNullOrEmpty(target) || !IsOfficeShortcutTarget(target))
+            {
+                return;
+            }
+
+            // The unpin verb only exists while the target is valid; after the
+            // uninstall, retarget to notepad so the link can still be unpinned.
+            if (!File.Exists(target))
+            {
+                string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (string.IsNullOrEmpty(windows))
+                {
+                    windows = @"C:\Windows";
+                }
+                RetargetShortcut(file.FullName, Path.Combine(windows, "notepad.exe"));
+            }
+
+            UnpinShortcut(file.FullName, log);
+
+            try
+            {
+                File.Delete(file.FullName);
+                log.Info("删除快捷方式: " + file.FullName);
+                DeleteEmptyShortcutFolder(file.Directory, log);
+            }
+            catch (Exception ex)
+            {
+                log.Warn("删除快捷方式失败: " + file.FullName + " | " + ex.Message);
+            }
+        }
+
+        private static bool IsOfficeShortcutTarget(string target)
+        {
+            if (string.IsNullOrEmpty(target))
+            {
+                return false;
+            }
+            int brace = target.IndexOf('{');
+            if (brace >= 0)
+            {
+                // Windows Installer shortcut: target embeds the product code.
+                if (target.Length - brace < 38)
+                {
+                    return false;
+                }
+                return IsOfficeMsiProductCode(target.Substring(brace, 38));
+            }
+            foreach (string marker in OfficeC2RMarkers)
+            {
+                if (target.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsOfficeMsiProductCode(string code)
+        {
+            if (string.IsNullOrEmpty(code) || code.Length != 38)
+            {
+                return false;
+            }
+            string upper = code.ToUpperInvariant();
+            if (!upper.EndsWith("0000000FF1CE}", StringComparison.Ordinal))
+            {
+                return false;
+            }
+            int major;
+            if (!int.TryParse(upper.Substring(3, 2), NumberStyles.None, CultureInfo.InvariantCulture, out major) ||
+                major <= 14)
+            {
+                return false;
+            }
+            string sku = upper.Substring(10, 4);
+            foreach (string token in OfficeMsiSkuTokens)
+            {
+                if (sku == token)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static string ReadShortcutTarget(string linkPath)
+        {
+            object shell = null;
+            object shortcut = null;
+            try
+            {
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null)
+                {
+                    return null;
+                }
+                shell = Activator.CreateInstance(shellType);
+                shortcut = shellType.InvokeMember(
+                    "CreateShortcut", BindingFlags.InvokeMethod, null, shell,
+                    new object[] { linkPath });
+                object target = shortcut.GetType().InvokeMember(
+                    "TargetPath", BindingFlags.GetProperty, null, shortcut, null);
+                return target as string;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            finally
+            {
+                ReleaseCom(shortcut);
+                ReleaseCom(shell);
+            }
+        }
+
+        private static void RetargetShortcut(string linkPath, string newTarget)
+        {
+            object shell = null;
+            object shortcut = null;
+            try
+            {
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null)
+                {
+                    return;
+                }
+                shell = Activator.CreateInstance(shellType);
+                shortcut = shellType.InvokeMember(
+                    "CreateShortcut", BindingFlags.InvokeMethod, null, shell,
+                    new object[] { linkPath });
+                shortcut.GetType().InvokeMember(
+                    "TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { newTarget });
+                shortcut.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+            }
+            catch (Exception)
+            {
+                // Best effort; unpin will simply not find a verb.
+            }
+            finally
+            {
+                ReleaseCom(shortcut);
+                ReleaseCom(shell);
+            }
+        }
+
+        /// <summary>Invokes the "unpin from taskbar/Start Menu" shell verb, if present.</summary>
+        private static void UnpinShortcut(string linkPath, Logger log)
+        {
+            object shellApp = null;
+            object folder = null;
+            object item = null;
+            object verbs = null;
+            try
+            {
+                Type shellType = Type.GetTypeFromProgID("Shell.Application");
+                if (shellType == null)
+                {
+                    return;
+                }
+                shellApp = Activator.CreateInstance(shellType);
+                string dir = Path.GetDirectoryName(linkPath);
+                if (string.IsNullOrEmpty(dir))
+                {
+                    return;
+                }
+                folder = shellType.InvokeMember(
+                    "NameSpace", BindingFlags.InvokeMethod, null, shellApp, new object[] { dir });
+                if (folder == null)
+                {
+                    return;
+                }
+                item = folder.GetType().InvokeMember(
+                    "ParseName", BindingFlags.InvokeMethod, null, folder,
+                    new object[] { Path.GetFileName(linkPath) });
+                if (item == null)
+                {
+                    return;
+                }
+                verbs = item.GetType().InvokeMember("Verbs", BindingFlags.InvokeMethod, null, item, null);
+                if (verbs == null)
+                {
+                    return;
+                }
+                int count = Convert.ToInt32(verbs.GetType().InvokeMember(
+                    "Count", BindingFlags.GetProperty, null, verbs, null));
+                for (int i = 0; i < count; i++)
+                {
+                    object verb = null;
+                    try
+                    {
+                        verb = verbs.GetType().InvokeMember(
+                            "Item", BindingFlags.InvokeMethod, null, verbs, new object[] { i });
+                        if (verb == null)
+                        {
+                            continue;
+                        }
+                        object raw = verb.GetType().InvokeMember(
+                            "Name", BindingFlags.GetProperty, null, verb, null);
+                        string text = (raw as string ?? string.Empty).Replace("&", string.Empty).Trim();
+                        if (IsUnpinVerb(text))
+                        {
+                            verb.GetType().InvokeMember("DoIt", BindingFlags.InvokeMethod, null, verb, null);
+                            log.Info("取消固定快捷方式: " + linkPath);
+                        }
+                    }
+                    finally
+                    {
+                        ReleaseCom(verb);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Debug("取消固定失败: " + linkPath + " | " + ex.Message);
+            }
+            finally
+            {
+                ReleaseCom(verbs);
+                ReleaseCom(item);
+                ReleaseCom(folder);
+                ReleaseCom(shellApp);
+            }
+        }
+
+        private static bool IsUnpinVerb(string text)
+        {
+            string lower = (text ?? string.Empty).ToLowerInvariant();
+            foreach (string verb in UnpinVerbs)
+            {
+                if (lower == verb)
+                {
+                    return true;
+                }
+            }
+            return lower.Contains("unpin") || lower.Contains("取消固定") ||
+                   lower.Contains("取消釘選");
+        }
+
+        private static void DeleteEmptyShortcutFolder(DirectoryInfo dir, Logger log)
+        {
+            try
+            {
+                while (dir != null && dir.Exists)
+                {
+                    string name = dir.Name;
+                    if (name.Equals("Desktop", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Programs", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Start Menu", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("TaskBar", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Users", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("ProgramData", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+                    bool empty = true;
+                    foreach (FileSystemInfo unused in dir.EnumerateFileSystemInfos())
+                    {
+                        empty = false;
+                        break;
+                    }
+                    if (!empty)
+                    {
+                        return;
+                    }
+                    DirectoryInfo parent = dir.Parent;
+                    string fullPath = dir.FullName;
+                    dir.Delete(false);
+                    log.Info("删除空快捷方式目录: " + fullPath);
+                    dir = parent;
+                }
+            }
+            catch
+            {
+                // Best effort.
+            }
+        }
+
+        private static void ReleaseCom(object obj)
+        {
+            if (obj != null && Marshal.IsComObject(obj))
+            {
+                try
+                {
+                    Marshal.ReleaseComObject(obj);
+                }
+                catch
+                {
+                    // Ignore release failures.
                 }
             }
         }
