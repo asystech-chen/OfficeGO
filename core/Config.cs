@@ -544,6 +544,30 @@ namespace OfficeInstaller.Core
             get { return Languages[0]; }
         }
 
+        /// <summary>
+        /// 主套件一个组件都不装、只装 Visio / Project 时，把其中一个提升为
+        /// 主产品，另一个继续作为附带项，避免 productstoadd 里出现主套件。
+        /// </summary>
+        public void PromoteAddonsToStandalone()
+        {
+            if (!InstallVisio && !InstallProject)
+            {
+                return;
+            }
+            if (InstallVisio)
+            {
+                Product = ProductIdMapper.Visio(Product, VisioEdition);
+                InstallVisio = false;
+            }
+            else
+            {
+                Product = ProductIdMapper.Project(Product, ProjectEdition);
+                InstallProject = false;
+            }
+            SingleApps = new List<string>();
+            ExcludedApps = new List<string>();
+        }
+
         public string ProductAdd
         {
             get

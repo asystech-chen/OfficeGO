@@ -548,8 +548,8 @@ namespace OfficeInstaller
             }
 
             string year = ProductCatalog.AddonYear(productId) ?? "2016";
-            _visio.Text = "同时安装 Visio " + year;
-            _project.Text = "同时安装 Project " + year;
+            _visio.Text = "安装 Visio " + year;
+            _project.Text = "安装 Project " + year;
 
             ScheduleFitWindow();
         }

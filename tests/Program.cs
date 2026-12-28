@@ -25,6 +25,7 @@ namespace OfficeInstaller.Tests
             Run("路径解析：相对日志", TestPaths);
             Run("下载模式与优先级", TestDownloadMode);
             Run("Visio / Project 支持", TestVisioProject);
+            Run("单独安装 Visio / Project", TestStandaloneAddons);
             Run("宽松配置回退", TestLenientConfig);
             Run("大小写不敏感", TestCaseInsensitiveIni);
             Run("在线安装参数", TestStreamingArgs);
@@ -693,6 +694,51 @@ namespace OfficeInstaller.Tests
                 new CommandLine());
             Equal("Pro", lenient.VisioEdition);
             True(lenient.Warnings.Count > 0, "错误版本应产生警告");
+        }
+
+        private static void TestStandaloneAddons()
+        {
+            // 只勾 Visio：Visio 成为主产品，不再附带主套件。
+            InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Retail";
+            cfg.InstallVisio = true;
+            cfg.VisioEdition = "Std";
+            cfg.ExcludedApps = new List<string> { "Access" };
+            cfg.PromoteAddonsToStandalone();
+            cfg.Normalize();
+            Equal("VisioStd2024Retail", cfg.Product);
+            True(!cfg.InstallVisio, "提升为主产品后不应再算附带项");
+            Equal(1, cfg.ResolveProductIds().Count);
+            Equal("VisioStd2024Retail", cfg.ResolveProductIds()[0]);
+            True(!cfg.ProductAdd.Contains("ProPlus2024Retail"), "不应包含主套件");
+
+            // 只勾 Project（单产品 VL 模式）→ Project 独立安装。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = ProductCatalog.SingleId("2024", true);
+            cfg.SingleApps = new List<string> { "Word" };
+            cfg.InstallProject = true;
+            cfg.ProjectEdition = "Pro";
+            cfg.PromoteAddonsToStandalone();
+            cfg.Normalize();
+            Equal("ProjectPro2024Volume", cfg.Product);
+            Equal(0, cfg.SingleApps.Count);
+            Equal("ProjectPro2024Volume", cfg.ResolveProductIds()[0]);
+
+            // 两个都勾：一个主产品、一个附带项。
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.InstallVisio = true;
+            cfg.VisioEdition = "Pro";
+            cfg.InstallProject = true;
+            cfg.ProjectEdition = "Std";
+            cfg.PromoteAddonsToStandalone();
+            cfg.Normalize();
+            Equal("VisioPro2024Volume", cfg.Product);
+            True(!cfg.InstallVisio && cfg.InstallProject, "Visio 应提升为主产品");
+            List<string> ids = cfg.ResolveProductIds();
+            Equal(2, ids.Count);
+            Equal("VisioPro2024Volume", ids[0]);
+            Equal("ProjectStd2024Volume", ids[1]);
         }
 
         private static void TestLtscDetection()

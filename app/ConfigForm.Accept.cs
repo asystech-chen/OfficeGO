@@ -130,6 +130,16 @@ namespace OfficeInstaller
             config.VisioEdition = ChoiceValue(_visioEdition, "Pro");
             config.InstallProject = _projectAvailable && _project.Checked;
             config.ProjectEdition = ChoiceValue(_projectEdition, "Pro");
+
+            // 上面的套件组件一个都没勾时，若勾了 Visio / Project，就把它们作为
+            // 独立产品安装（不附带主套件）。把其中一个提升为主产品，其余仍按
+            // 附带项处理。
+            bool noComponents = _components.Items.Count > 0 && _components.CheckedItems.Count == 0;
+            if (noComponents)
+            {
+                config.PromoteAddonsToStandalone();
+            }
+
             config.DownloadMode = ChoiceValue(_downloadMode, "Auto");
             config.ShowOfficeUI = _showOfficeUi.Checked;
             config.CreateDesktopShortcuts = _desktopShortcuts.Checked;

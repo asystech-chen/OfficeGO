@@ -211,7 +211,11 @@ namespace OfficeInstaller
             {
                 return true;
             }
-            MessageBox.Show(this, "至少选择一个组件。", "OfficeGO",
+            if ((_visioAvailable && _visio.Checked) || (_projectAvailable && _project.Checked))
+            {
+                return true;
+            }
+            MessageBox.Show(this, "至少选择一个组件，或在下面勾选 Visio / Project。", "OfficeGO",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
