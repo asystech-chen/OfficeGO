@@ -211,7 +211,8 @@ namespace OfficeInstaller.Core
             List<C2RFile> files = BuildBootstrapFileList(cfg, version);
             log.Info("在线安装：仅下载 C2R 引导文件到 " + root);
 
-            DownloadAll(files, root, log, onProgress, cfg.Threads, cfg.MinSpeedKBps, cfg.StallSeconds, token);
+            // Bootstrap cabs are small and few; multithreading adds no value.
+            DownloadAll(files, root, log, onProgress, 1, cfg.MinSpeedKBps, cfg.StallSeconds, token);
             return root;
         }
 
