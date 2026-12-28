@@ -200,7 +200,6 @@ namespace OfficeInstaller
 
         private void DrawKeyCell(DrawListViewSubItemEventArgs e)
         {
-            e.DrawBackground();
             KeyEntry entry = e.Item.Tag as KeyEntry;
             Color color = SystemColors.ControlText;
             if (e.ColumnIndex == 1 && entry != null)
@@ -209,7 +208,15 @@ namespace OfficeInstaller
             }
             if (e.Item.Selected)
             {
+                using (SolidBrush background = new SolidBrush(SystemColors.Highlight))
+                {
+                    e.Graphics.FillRectangle(background, e.Bounds);
+                }
                 color = SystemColors.HighlightText;
+            }
+            else
+            {
+                e.DrawBackground();
             }
             TextRenderer.DrawText(
                 e.Graphics, e.SubItem.Text, _keyList.Font, e.Bounds, color,
