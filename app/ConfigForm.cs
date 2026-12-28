@@ -413,7 +413,7 @@ namespace OfficeInstaller
             int activationRow = 0;
 
             _kmsEnabled = new CheckBox();
-            _kmsEnabled.Text = "安装后尝试激活（总开关）";
+            _kmsEnabled.Text = "安装后尝试激活";
             _kmsEnabled.Checked = source.KmsEnabled;
             _kmsEnabled.AutoSize = true;
             AddRow(activationTable, ref activationRow, "激活", _kmsEnabled);
