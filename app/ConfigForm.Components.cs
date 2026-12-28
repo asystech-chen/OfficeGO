@@ -384,7 +384,7 @@ namespace OfficeInstaller
             if (answer == DialogResult.Yes)
             {
                 // The quick preset must not write officego.ini.
-                Accept(false);
+                Accept();
             }
         }
     }

@@ -78,7 +78,6 @@ namespace OfficeInstaller
         private readonly Button _removeKeyButton;
         private readonly Label _keyStatus;
         private readonly LinkLabel _redeemLink;
-        private readonly Button _saveButton;
         private readonly Button _predownload;
         private TableLayoutPanel _quickBar;
         private bool _userSized;
@@ -123,7 +122,6 @@ namespace OfficeInstaller
         private readonly ToolTip _packageTip;
 
         public InstallConfig Result { get; private set; }
-        public bool SaveRequested { get; private set; }
         public bool SaveOnly { get; private set; }
         public string SavePath { get; private set; }
 
@@ -563,27 +561,20 @@ namespace OfficeInstaller
             MakeAutoSizeButton(cancel);
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
 
-            Button once = new Button();
-            once.Text = "开始但不保存";
-            MakeAutoSizeButton(once);
-            once.Click += delegate { Accept(false); };
+            Button start = new Button();
+            start.Text = "开始安装";
+            MakeAutoSizeButton(start);
+            start.Click += delegate { Accept(); };
 
             Button saveOnly = new Button();
-            saveOnly.Text = "仅保存";
+            saveOnly.Text = "生成自动安装配置文件";
             MakeAutoSizeButton(saveOnly);
             saveOnly.Enabled = SavePath != null;
             saveOnly.Click += delegate { AcceptSaveOnly(); };
 
-            _saveButton = new Button();
-            _saveButton.Text = "保存并开始";
-            MakeAutoSizeButton(_saveButton);
-            _saveButton.Enabled = SavePath != null;
-            _saveButton.Click += delegate { Accept(true); };
-
             buttons.Controls.Add(cancel);
             buttons.Controls.Add(saveOnly);
-            buttons.Controls.Add(once);
-            buttons.Controls.Add(_saveButton);
+            buttons.Controls.Add(start);
 
             LinkLabel author = new LinkLabel();
             author.Text = "© 2026 ASYS科技  |  B站主页";
@@ -647,8 +638,7 @@ namespace OfficeInstaller
 
             if (SavePath == null)
             {
-                _saveButton.Text = "无法保存";
-                once.Text = "开始安装";
+                saveOnly.Text = "无法保存配置文件";
             }
 
             try
@@ -660,7 +650,7 @@ namespace OfficeInstaller
                 // Keep the default icon.
             }
 
-            AcceptButton = _saveButton.Enabled ? _saveButton : once;
+            AcceptButton = start;
             CancelButton = cancel;
 
             // Sizing before the window is shown avoids the initial visible

@@ -100,9 +100,16 @@ namespace OfficeInstaller
                             try
                             {
                                 IniWriter.Save(cfg, form.SavePath);
-                                log.Info("INI 已保存（未执行安装）: " + form.SavePath);
-                                MessageBox.Show("INI 已保存到：\r\n" + form.SavePath, "OfficeGO",
-                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                log.Info("自动安装配置文件已生成: " + form.SavePath);
+                                string iniName = Path.GetFileName(form.SavePath);
+                                MessageBox.Show(
+                                    "自动安装配置文件已生成：\r\n" + form.SavePath + "\r\n\r\n" +
+                                    "分发方法：\r\n" +
+                                    "1. 把 OfficeGO.exe 和 " + iniName + " 放在同一个文件夹里，双击 OfficeGO.exe 就会按这份配置自动安装，不再弹出配置窗口。\r\n" +
+                                    "2. 需要离线分发时，再把下载目录里的 Office 文件夹一起放进同一目录即可，对方无需联网。\r\n" +
+                                    "3. 最终目录中包含：OfficeGO.exe（安装程序）、" + iniName + "（产品/语言/版本/激活等配置），以及可选的 Office 文件夹（离线安装包）。\r\n\r\n" +
+                                    "如需修改配置，删除或改名 " + iniName + " 后再运行 OfficeGO.exe，即可重新打开配置窗口。",
+                                    "生成自动安装配置文件", MessageBoxButtons.OK, MessageBoxIcon.Information);
                                 return 0;
                             }
                             catch (Exception ex)
@@ -112,18 +119,6 @@ namespace OfficeInstaller
                             }
                         }
 
-                        if (form.SaveRequested)
-                        {
-                            try
-                            {
-                                IniWriter.Save(cfg, form.SavePath);
-                                log.Info("INI 已保存: " + form.SavePath);
-                            }
-                            catch (Exception ex)
-                            {
-                                log.Warn("保存 INI 失败: " + ex.Message);
-                            }
-                        }
                     }
                 }
                 log.Info("产品=" + cfg.Product + " 通道=" + cfg.ChannelCanonical +

@@ -35,12 +35,11 @@ namespace OfficeInstaller
 
             Result = config;
             SaveOnly = true;
-            SaveRequested = false;
             DialogResult = DialogResult.OK;
             Close();
         }
 
-        private void Accept(bool save)
+        private void Accept()
         {
             if (!ValidateComponents() || !ValidateProductKey())
             {
@@ -59,7 +58,6 @@ namespace OfficeInstaller
             }
 
             Result = config;
-            SaveRequested = save && SavePath != null;
             SaveOnly = false;
             DialogResult = DialogResult.OK;
             Close();
