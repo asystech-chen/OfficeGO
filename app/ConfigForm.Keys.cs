@@ -14,23 +14,29 @@ namespace OfficeInstaller
 {
     public sealed partial class ConfigForm
     {
-        private void PromptForKey()
+        private void BeginKeyGuide()
         {
-            using (KeyForm form = new KeyForm())
+            _kmsEnabled.Checked = true;
+            _tabs.SelectedTab = _activationTab;
+            _keyStatus.ForeColor = Color.DimGray;
+            _keyStatus.Text = "在这里输入或粘贴产品密钥，然后点击「自动匹配适合的产品」。";
+            _keyInput.Focus();
+            _keyInput.SelectAll();
+            if (IsHandleCreated)
             {
-                if (form.ShowDialog(this) != DialogResult.OK)
+                BeginInvoke(new Action(delegate
                 {
-                    return;
-                }
-                ApplyKeyMatch(form.Match, form.ProductKey);
+                    _keyInput.Focus();
+                    _keyInput.SelectAll();
+                }));
             }
         }
 
-        private void ApplyKeyMatch(KeyLookupResult match, string key)
+        private bool ApplyProductMatch(KeyLookupResult match)
         {
             if (match == null)
             {
-                return;
+                return false;
             }
 
             string type = ProductCatalog.TypeOf(match.ProductId);
@@ -38,14 +44,14 @@ namespace OfficeInstaller
             {
                 MessageBox.Show(this, "无法确定该密钥对应的产品类型。", "OfficeGO",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return false;
             }
             if (!PlatformCatalog.SupportsType(SelectedPlatform(), type))
             {
                 MessageBox.Show(this,
                     "该密钥对应 " + match.ProductName + "，当前选择的 Windows 平台不支持该产品。",
                     "OfficeGO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return false;
             }
 
             string legacyYear;
@@ -80,10 +86,91 @@ namespace OfficeInstaller
             {
                 _filtering = false;
             }
+            return true;
+        }
 
-            _kmsEnabled.Checked = true;
-            _keyInput.Text = string.Empty;
-            AddOrReplaceQuickKey(key);
+        private void AutoMatchKeyFromInput()
+        {
+            string text = _keyInput.Text;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                MessageBox.Show(this, "请先输入或粘贴产品密钥。", "产品密钥",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _keyInput.Focus();
+                return;
+            }
+            string canonical;
+            string digits;
+            string error = ProductKeyFormat.Validate(text, out canonical, out digits);
+            if (error == null)
+            {
+                KeyLookupResult match = QuickSetup.MatchKey(canonical);
+                if (match.Status == KeyLookupStatus.InvalidFormat)
+                {
+                    error = match.Message;
+                }
+                else if (match.Status == KeyLookupStatus.WindowsKey)
+                {
+                    error = match.Message;
+                }
+                else if (match.Status == KeyLookupStatus.Unknown)
+                {
+                    error = match.Message ?? "无法识别该密钥对应的版本。";
+                }
+                else
+                {
+                    bool recognizedCycle = match.Status == KeyLookupStatus.Recognized;
+                    string slot = recognizedCycle ? ProductCatalog.KeySlot(match.ProductId) : null;
+                    if (slot != null)
+                    {
+                        foreach (ListViewItem item in _keyList.Items)
+                        {
+                            KeyEntry existing = item.Tag as KeyEntry;
+                            if (existing == null ||
+                                !string.Equals(existing.Slot, slot, StringComparison.OrdinalIgnoreCase))
+                            {
+                                continue;
+                            }
+                            _keyList.SelectedItems.Clear();
+                            item.Selected = true;
+                            item.EnsureVisible();
+                            MessageBox.Show(this,
+                                "已经存在同一个产品的密钥：\r\n" + existing.Product +
+                                "\r\n\r\n同一个产品只能保留一个密钥，请先移除列表里的旧密钥再添加。",
+                                "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            _keyInput.Focus();
+                            return;
+                        }
+                    }
+
+                    if (!ApplyProductMatch(match))
+                    {
+                        return;
+                    }
+                    _kmsEnabled.Checked = true;
+                    if (match.AccountBound)
+                    {
+                        _keyInput.Text = string.Empty;
+                        UpdateKeyStatus();
+                        MessageBox.Show(this,
+                            "该密钥为绑定型（兑换）密钥，无需加入密钥列表；安装后请在 Office 中登录 Microsoft 账户激活。",
+                            "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        if (!AddKeyEntry(canonical, true))
+                        {
+                            return;
+                        }
+                        _keyInput.Text = string.Empty;
+                        UpdateKeyStatus();
+                    }
+                    _tabs.SelectedTab = _installTab;
+                    return;
+                }
+            }
+            MessageBox.Show(this, error, "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _keyInput.Focus();
         }
 
         private static string ProductLabel(KeyLookupResult match)
@@ -91,51 +178,6 @@ namespace OfficeInstaller
             return match.Status == KeyLookupStatus.Recognized
                 ? match.ProductName + "（" + (match.KeyType ?? "已识别") + "）"
                 : "未识别产品（格式正确，但不在产品表中）";
-        }
-
-        /// <summary>
-        /// 快捷按钮反复输入时保持幂等：同一产品已有密钥就替换/选中，
-        /// 不再重复追加或反复弹错。
-        /// </summary>
-        private void AddOrReplaceQuickKey(string key)
-        {
-            string canonical;
-            string digits;
-            if (ProductKeyFormat.Validate(key, out canonical, out digits) != null)
-            {
-                return;
-            }
-            KeyLookupResult match = QuickSetup.MatchKey(canonical);
-            if (match.Status != KeyLookupStatus.Recognized || match.AccountBound)
-            {
-                AddKeyEntry(key, true);
-                return;
-            }
-
-            string slot = ProductCatalog.KeySlot(match.ProductId);
-            string product = ProductLabel(match);
-            foreach (ListViewItem item in _keyList.Items)
-            {
-                KeyEntry existing = item.Tag as KeyEntry;
-                if (existing == null || slot == null ||
-                    !string.Equals(existing.Slot, slot, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                existing.Key = canonical;
-                existing.Product = product;
-                existing.Recognized = true;
-                item.Text = canonical;
-                item.SubItems[1].Text = product;
-                item.ToolTipText = product;
-                _keyList.SelectedItems.Clear();
-                item.Selected = true;
-                item.EnsureVisible();
-                _keyList.Invalidate();
-                return;
-            }
-
-            AddKeyEntry(key, true);
         }
 
         private TextBox NewKeyBox(string value, string cue)
@@ -245,6 +287,7 @@ namespace OfficeInstaller
             if (_keyInput != null) _keyInput.Enabled = enabled;
             if (_addKeyButton != null) _addKeyButton.Enabled = enabled;
             if (_keyList != null) _keyList.Enabled = enabled;
+            if (_autoMatchButton != null) _autoMatchButton.Enabled = enabled;
             if (_removeKeyButton != null) _removeKeyButton.Enabled = enabled;
             if (_kmsHost != null) _kmsHost.Enabled = enabled;
             if (_kmsPort != null) _kmsPort.Enabled = enabled;

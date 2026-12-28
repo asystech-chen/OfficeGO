@@ -58,6 +58,8 @@ namespace OfficeInstaller
         private TableLayoutPanel _activationTable;
         private Panel _activationScroll;
         private TabControl _tabs;
+        private TabPage _installTab;
+        private TabPage _activationTab;
         private FlowLayoutPanel _buttons;
         private int _componentsRow = -1;
         private int _visioRow = -1;
@@ -75,6 +77,7 @@ namespace OfficeInstaller
         private readonly TextBox _keyInput;
         private readonly ListView _keyList;
         private readonly Button _addKeyButton;
+        private readonly Button _autoMatchButton;
         private readonly Button _removeKeyButton;
         private readonly Label _keyStatus;
         private readonly LinkLabel _redeemLink;
@@ -454,6 +457,11 @@ namespace OfficeInstaller
                 }
             };
 
+            _autoMatchButton = new Button();
+            _autoMatchButton.Text = "自动匹配适合的产品";
+            MakeAutoSizeButton(_autoMatchButton);
+            _autoMatchButton.Click += delegate { AutoMatchKeyFromInput(); };
+
             _addKeyButton = new Button();
             _addKeyButton.Text = "添加密钥";
             MakeAutoSizeButton(_addKeyButton);
@@ -462,6 +470,7 @@ namespace OfficeInstaller
             FlowLayoutPanel keyPanel = new FlowLayoutPanel();
             keyPanel.AutoSize = true;
             keyPanel.Controls.Add(_keyInput);
+            keyPanel.Controls.Add(_autoMatchButton);
             keyPanel.Controls.Add(_addKeyButton);
 
             _saveProductKey = new CheckBox();
@@ -552,9 +561,11 @@ namespace OfficeInstaller
             _activationScroll = activationScroll;
 
             TabPage installTab = new TabPage("安装");
+            _installTab = installTab;
             installTab.UseVisualStyleBackColor = true;
             installTab.Controls.Add(scroll);
             TabPage activationTab = new TabPage("激活");
+            _activationTab = activationTab;
             activationTab.UseVisualStyleBackColor = true;
             activationTab.Controls.Add(activationScroll);
 
@@ -627,14 +638,14 @@ namespace OfficeInstaller
             threeApps.Click += delegate { ApplyThreeAppPreset(); };
 
             Button keyButton = new Button();
-            keyButton.Text = "我有密钥，帮我选择适合的版本";
+            keyButton.Text = "我有密钥，去激活页输入";
             keyButton.AutoSize = true;
             keyButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             keyButton.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             keyButton.TextAlign = ContentAlignment.MiddleCenter;
             keyButton.Margin = new Padding(6, 0, 0, 0);
             keyButton.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
-            keyButton.Click += delegate { PromptForKey(); };
+            keyButton.Click += delegate { BeginKeyGuide(); };
 
             quickBar.Controls.Add(threeApps, 0, 0);
             quickBar.Controls.Add(keyButton, 1, 0);
