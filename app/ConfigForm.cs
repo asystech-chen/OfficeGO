@@ -504,8 +504,8 @@ namespace OfficeInstaller
             _keyList.Width = 480;
             _keyList.Height = 100;
             _keyList.Margin = new Padding(0, 3, 0, 3);
-            _keyList.Columns.Add("密钥", 210);
-            _keyList.Columns.Add("识别产品", 250);
+            _keyList.Columns.Add("密钥", 240);
+            _keyList.Columns.Add("识别产品", 230);
             _keyList.OwnerDraw = true;
             _keyList.DrawColumnHeader += delegate(object sender, DrawListViewColumnHeaderEventArgs e)
             {

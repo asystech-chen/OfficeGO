@@ -615,8 +615,14 @@ namespace OfficeInstaller
             _keyInput.Width = Scale(300);
             _keyList.Width = Scale(480);
             _keyList.Height = Scale(100);
-            _keyList.Columns[0].Width = Scale(210);
-            _keyList.Columns[1].Width = Scale(250);
+            int keyColumn = MeasureColumnWidth(
+                _keyList, new[] { "FXYTK-NJJ8C-GB6DW-3DYQT-6F7TH" }, Scale(200));
+            if (keyColumn > Scale(260))
+            {
+                keyColumn = Scale(260);
+            }
+            _keyList.Columns[0].Width = keyColumn;
+            _keyList.Columns[1].Width = Math.Max(Scale(140), Scale(480) - keyColumn - Scale(6));
             _keyStatus.MaximumSize = new Size(Scale(350), 0);
 
             foreach (TableLayoutPanel grid in new[] { _table, _activationTable })
