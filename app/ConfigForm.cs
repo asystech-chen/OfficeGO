@@ -63,8 +63,14 @@ namespace OfficeInstaller
         private Button _uninstallNormalButton;
         private Button _uninstallCleanButton;
         private CheckBox _uninstallAllCheck;
-        private TableLayoutPanel _aboutTable;
-        private Panel _aboutScroll;
+        private PictureBox _aboutIcon;
+        private Label _aboutName;
+        private Label _aboutVersion;
+        private Label _aboutTagline;
+        private Label _aboutDesc;
+        private LinkLabel _aboutBili;
+        private LinkLabel _aboutSite;
+        private Label _aboutCopyright;
         private TabControl _tabs;
         private TabPage _installTab;
         private TabPage _activationTab;
@@ -97,7 +103,6 @@ namespace OfficeInstaller
         private int _compactWidthInstall;
         private int _compactWidthActivation;
         private int _compactWidthUninstall;
-        private int _compactWidthAbout;
         private readonly Dictionary<Control, Padding> _designMargins = new Dictionary<Control, Padding>();
         private readonly Dictionary<Control, Padding> _designPaddings = new Dictionary<Control, Padding>();
         private const int DesignMinWidth = 680;
@@ -640,46 +645,84 @@ namespace OfficeInstaller
             uninstallTab.UseVisualStyleBackColor = true;
             uninstallTab.Controls.Add(uninstallScroll);
 
-            TableLayoutPanel aboutTable = NewConfigTable();
-            _aboutTable = aboutTable;
-            int aboutRow = 0;
+            // 关于页：居中名片式布局（图标 / 名称 / 版本 / 一句话 / 说明 / 链接 / 版权）。
+            PictureBox aboutIcon = new PictureBox();
+            aboutIcon.Size = new Size(64, 64);
+            aboutIcon.SizeMode = PictureBoxSizeMode.Zoom;
+            try
+            {
+                Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (appIcon != null)
+                {
+                    aboutIcon.Image = appIcon.ToBitmap();
+                }
+            }
+            catch
+            {
+                // 取不到图标时留空
+            }
+            _aboutIcon = aboutIcon;
+
+            Label aboutName = new Label();
+            aboutName.Text = "OfficeGO";
+            aboutName.Font = new Font("Microsoft YaHei UI", 18F, FontStyle.Bold);
+            aboutName.AutoSize = true;
+            _aboutName = aboutName;
 
             Version appVersion = typeof(ConfigForm).Assembly.GetName().Version;
             Label aboutVersion = new Label();
-            aboutVersion.Text = "OfficeGO " + (appVersion == null
-                ? "0.8.0"
+            aboutVersion.Text = "版本 " + (appVersion == null
+                ? "0.8.1"
                 : appVersion.Major + "." + appVersion.Minor + "." + appVersion.Build);
+            aboutVersion.ForeColor = Color.FromArgb(110, 110, 110);
             aboutVersion.AutoSize = true;
-            AddRow(aboutTable, ref aboutRow, "版本", aboutVersion);
+            _aboutVersion = aboutVersion;
 
-            Label aboutAuthor = new Label();
-            aboutAuthor.Text = "ASYS科技";
-            aboutAuthor.AutoSize = true;
-            AddRow(aboutTable, ref aboutRow, "作者", aboutAuthor);
+            Label aboutTagline = new Label();
+            aboutTagline.Text = "下载、安装、卸载，一次搞定";
+            aboutTagline.AutoSize = true;
+            _aboutTagline = aboutTagline;
+
+            Label aboutDesc = new Label();
+            aboutDesc.Text = "从微软官方 CDN 下载原版安装文件，调用 Office 自带的 Click-to-Run 引擎安装；" +
+                             "产品、架构、组件和语言都可以自己选，装完还能干净卸载。";
+            aboutDesc.AutoSize = true;
+            aboutDesc.MaximumSize = new Size(460, 0);
+            aboutDesc.TextAlign = ContentAlignment.MiddleCenter;
+            aboutDesc.ForeColor = Color.FromArgb(90, 90, 90);
+            _aboutDesc = aboutDesc;
 
             LinkLabel aboutBili = new LinkLabel();
-            aboutBili.Text = "https://space.bilibili.com/1052798387";
+            aboutBili.Text = "B站主页";
             aboutBili.AutoSize = true;
             aboutBili.LinkClicked += delegate { OpenUrl("https://space.bilibili.com/1052798387"); };
-            AddRow(aboutTable, ref aboutRow, "B站主页", aboutBili);
+            _aboutBili = aboutBili;
 
             LinkLabel aboutSite = new LinkLabel();
-            aboutSite.Text = "https://asystech.cn/pc/officego.html";
+            aboutSite.Text = "官网";
             aboutSite.AutoSize = true;
             aboutSite.LinkClicked += delegate { OpenUrl("https://asystech.cn/pc/officego.html"); };
-            AddRow(aboutTable, ref aboutRow, "官网", aboutSite);
+            _aboutSite = aboutSite;
 
             Label aboutCopyright = new Label();
             aboutCopyright.Text = "© 2026 ASYS科技";
+            aboutCopyright.ForeColor = Color.FromArgb(140, 140, 140);
             aboutCopyright.AutoSize = true;
-            AddRow(aboutTable, ref aboutRow, "版权声明", aboutCopyright);
+            _aboutCopyright = aboutCopyright;
 
-            Panel aboutScroll = NewScrollPanel(aboutTable);
-            _aboutScroll = aboutScroll;
             TabPage aboutTab = new TabPage("关于");
             _aboutTab = aboutTab;
             aboutTab.UseVisualStyleBackColor = true;
-            aboutTab.Controls.Add(aboutScroll);
+            aboutTab.AutoScroll = true;
+            aboutTab.Controls.Add(aboutIcon);
+            aboutTab.Controls.Add(aboutName);
+            aboutTab.Controls.Add(aboutVersion);
+            aboutTab.Controls.Add(aboutTagline);
+            aboutTab.Controls.Add(aboutDesc);
+            aboutTab.Controls.Add(aboutBili);
+            aboutTab.Controls.Add(aboutSite);
+            aboutTab.Controls.Add(aboutCopyright);
+            aboutTab.Resize += delegate { LayoutAboutTab(); };
 
             TabControl tabs = new TabControl();
             _tabs = tabs;
@@ -688,6 +731,7 @@ namespace OfficeInstaller
             tabs.TabPages.Add(activationTab);
             tabs.TabPages.Add(uninstallTab);
             tabs.TabPages.Add(aboutTab);
+            tabs.SelectedIndexChanged += delegate { LayoutAboutTab(); };
             Controls.Add(tabs);
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();
@@ -831,6 +875,67 @@ namespace OfficeInstaller
                 ApplyDpiSizes();
                 ScheduleFitWindow();
             };
+        }
+
+        /// <summary>Centres the About page's brand card inside the tab.</summary>
+        private void LayoutAboutTab()
+        {
+            if (_aboutTab == null || _aboutTab.IsDisposed)
+            {
+                return;
+            }
+            int width = _aboutTab.ClientSize.Width;
+            if (width <= 0)
+            {
+                return;
+            }
+            float scale = _dpiScale <= 0 ? 1f : _dpiScale;
+            int S(int value)
+            {
+                return (int)Math.Round(value * scale);
+            }
+
+            int y = S(26);
+            if (_aboutIcon != null)
+            {
+                _aboutIcon.Location = new Point(Math.Max(0, (width - _aboutIcon.Width) / 2), y);
+                y += _aboutIcon.Height + S(10);
+            }
+            if (_aboutName != null)
+            {
+                _aboutName.Location = new Point(Math.Max(0, (width - _aboutName.Width) / 2), y);
+                y += _aboutName.Height + S(2);
+            }
+            if (_aboutVersion != null)
+            {
+                _aboutVersion.Location = new Point(Math.Max(0, (width - _aboutVersion.Width) / 2), y);
+                y += _aboutVersion.Height + S(12);
+            }
+            if (_aboutTagline != null)
+            {
+                _aboutTagline.Location = new Point(Math.Max(0, (width - _aboutTagline.Width) / 2), y);
+                y += _aboutTagline.Height + S(8);
+            }
+            if (_aboutDesc != null)
+            {
+                _aboutDesc.Location = new Point(Math.Max(0, (width - _aboutDesc.Width) / 2), y);
+                y += _aboutDesc.Height + S(14);
+            }
+            if (_aboutBili != null && _aboutSite != null)
+            {
+                int gap = S(18);
+                int total = _aboutBili.Width + gap + _aboutSite.Width;
+                int x = Math.Max(0, (width - total) / 2);
+                _aboutBili.Location = new Point(x, y);
+                _aboutSite.Location = new Point(x + _aboutBili.Width + gap, y);
+                y += Math.Max(_aboutBili.Height, _aboutSite.Height) + S(22);
+            }
+            if (_aboutCopyright != null)
+            {
+                _aboutCopyright.Location = new Point(Math.Max(0, (width - _aboutCopyright.Width) / 2), y);
+                y += _aboutCopyright.Height + S(18);
+            }
+            _aboutTab.AutoScrollMinSize = new Size(0, y);
         }
 
         private static TableLayoutPanel NewConfigTable()

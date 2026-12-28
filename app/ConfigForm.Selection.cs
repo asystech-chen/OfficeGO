@@ -587,7 +587,7 @@ namespace OfficeInstaller
             ScaleControlMetrics(this, scale);
             MinimumSize = new Size(Scale(DesignMinWidth), Scale(DesignMinHeight));
 
-            foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable, _aboutTable })
+            foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable })
             {
                 if (grid != null)
                 {
@@ -628,8 +628,16 @@ namespace OfficeInstaller
             {
                 _uninstallInfo.MaximumSize = new Size(Scale(480), 0);
             }
+            if (_aboutIcon != null)
+            {
+                _aboutIcon.Size = new Size(Scale(64), Scale(64));
+            }
+            if (_aboutDesc != null)
+            {
+                _aboutDesc.MaximumSize = new Size(Scale(460), 0);
+            }
 
-            foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable, _aboutTable })
+            foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable })
             {
                 if (grid == null)
                 {
@@ -676,8 +684,7 @@ namespace OfficeInstaller
                 : (int)_activationTable.ColumnStyles[0].Width + Scale(480) + _activationTable.Padding.Horizontal;
             _compactWidthUninstall = _uninstallTable == null ? 0
                 : (int)_uninstallTable.ColumnStyles[0].Width + Scale(480) + _uninstallTable.Padding.Horizontal;
-            _compactWidthAbout = _aboutTable == null ? 0
-                : (int)_aboutTable.ColumnStyles[0].Width + Scale(480) + _aboutTable.Padding.Horizontal;
+            LayoutAboutTab();
         }
 
         private void ScaleControlMetrics(Control parent, float scale)
@@ -780,7 +787,6 @@ namespace OfficeInstaller
             LayoutOneTable(_table, _scroll);
             LayoutOneTable(_activationTable, _activationScroll);
             LayoutOneTable(_uninstallTable, _uninstallScroll);
-            LayoutOneTable(_aboutTable, _aboutScroll);
         }
 
         private void LayoutOneTable(TableLayoutPanel table, Panel scroll)
@@ -838,10 +844,6 @@ namespace OfficeInstaller
             {
                 return _compactWidthUninstall;
             }
-            if (table == _aboutTable)
-            {
-                return _compactWidthAbout;
-            }
             return _compactWidthInstall;
         }
 
@@ -883,10 +885,7 @@ namespace OfficeInstaller
             int uninstallCompact = _uninstallTable == null ? 0
                 : (_compactWidthUninstall > 0
                     ? _compactWidthUninstall : CompactTableWidth(_uninstallTable));
-            int aboutCompact = _aboutTable == null ? 0
-                : (_compactWidthAbout > 0
-                    ? _compactWidthAbout : CompactTableWidth(_aboutTable));
-            int compactWidth = Math.Max(Math.Max(installCompact, Math.Max(activationCompact, uninstallCompact)), aboutCompact);
+            int compactWidth = Math.Max(installCompact, Math.Max(activationCompact, uninstallCompact));
             int preferredWidth = compactWidth + scrollbar + tabMargin;
             int maxWidth = Math.Max(480, (int)(work.Width * 0.9) - chromeWidth);
             int width = _userSized ? ClientSize.Width : preferredWidth;
@@ -897,11 +896,9 @@ namespace OfficeInstaller
                 : _activationTable.GetPreferredSize(new Size(activationCompact, 0)).Height;
             int uninstallHeight = _uninstallTable == null ? 0
                 : _uninstallTable.GetPreferredSize(new Size(uninstallCompact, 0)).Height;
-            int aboutHeight = _aboutTable == null ? 0
-                : _aboutTable.GetPreferredSize(new Size(aboutCompact, 0)).Height;
 
             LayoutButtons(width);
-            int content = Math.Max(Math.Max(installHeight, Math.Max(activationHeight, uninstallHeight)), aboutHeight);
+            int content = Math.Max(installHeight, Math.Max(activationHeight, uninstallHeight));
             int tabChrome = _tabs == null
                 ? 0
                 : _tabs.ItemSize.Height + (int)Math.Round(10 * _dpiScale);
@@ -915,6 +912,7 @@ namespace OfficeInstaller
                 ClientSize = new Size(width, height);
             }
             LayoutTable();
+            LayoutAboutTab();
         }
 
         private static bool StartsWith(string value, string prefix)
