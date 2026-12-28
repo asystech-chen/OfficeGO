@@ -16,6 +16,8 @@ namespace OfficeInstaller.Core
         public string DownloadMode = null;   // null = 未指定
         public bool Configure = false;
         public bool NoConfigUi = false;
+        public bool Uninstall = false;
+        public bool UninstallClean = false;
         public bool Help = false;
 
         public static CommandLine Parse(string[] args)
@@ -79,6 +81,13 @@ namespace OfficeInstaller.Core
                         }
                         cli.DownloadMode = "DownloadOnly";
                         break;
+                    case "--uninstall":
+                        cli.Uninstall = true;
+                        break;
+                    case "--uninstall-clean":
+                        cli.Uninstall = true;
+                        cli.UninstallClean = true;
+                        break;
                     case "--help":
                     case "-h":
                     case "/?":
@@ -136,6 +145,8 @@ namespace OfficeInstaller.Core
                     "  --dry-run           只解析配置并打印决策，不下载、不安装\r\n" +
                     "  --config            强制打开配置窗口\r\n" +
                     "  --no-config-ui      不弹出配置窗口（INI 缺失或有问题时用默认值）\r\n" +
+                    "  --uninstall         正常卸载已安装的 Click-to-Run Office\r\n" +
+                    "  --uninstall-clean   卸载并彻底清理 Office 残留（注册表、缓存、许可证等）\r\n" +
                     "  --offline-only      只使用离线包，找不到就退出\r\n" +
                     "  --online-only       强制在线下载并安装\r\n" +
                     "  --download          先下载到缓存，再从缓存安装（忽略已有离线包）\r\n" +

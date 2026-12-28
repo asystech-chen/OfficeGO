@@ -58,6 +58,15 @@ namespace OfficeInstaller
                     return Elevate(args);
                 }
 
+                if (cli.Uninstall)
+                {
+                    OfficeUninstaller.Result result = OfficeUninstaller.Run(cli.UninstallClean, log);
+                    MessageBox.Show(result.Message, "卸载 Office",
+                        MessageBoxButtons.OK,
+                        result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    return result.Success ? 0 : 8;
+                }
+
                 string iniError;
                 string iniPath = Paths.ResolveIni(cli.IniPath, out iniError);
                 if (!string.IsNullOrEmpty(iniError))

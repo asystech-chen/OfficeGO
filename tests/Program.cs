@@ -644,6 +644,11 @@ namespace OfficeInstaller.Tests
             Equal("Auto", fallback.DownloadMode);
             True(fallback.Warnings.Count > 0, "冲突配置应产生警告");
 
+            CommandLine uninstall = CommandLine.Parse(new[] { "--uninstall" });
+            True(uninstall.Uninstall && !uninstall.UninstallClean, "解析 --uninstall");
+            uninstall = CommandLine.Parse(new[] { "--uninstall-clean" });
+            True(uninstall.Uninstall && uninstall.UninstallClean, "解析 --uninstall-clean");
+
             bool bothFlags = false;
             try
             {

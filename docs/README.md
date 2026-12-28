@@ -43,6 +43,8 @@ OfficeGO.exe               正式安装
 | `--dry-run` | 只解析配置并打印决策 |
 | `--config` | 强制打开配置窗口（`--setup` 同义） |
 | `--no-config-ui` | 不弹出配置窗口，缺失/错误时直接用默认值 |
+| `--uninstall` | 正常卸载已安装的 Click-to-Run Office |
+| `--uninstall-clean` | 卸载并彻底清理残留（参考 OfficeScrubber：ClickToRun 注册表、ARP、服务、计划任务、Office 目录、SPP/OSPP 许可证） |
 | `--offline-only` | 只允许离线安装 |
 | `--online-only` | 强制在线下载并安装 |
 | `--download` | 先下载到缓存，再从缓存安装 |

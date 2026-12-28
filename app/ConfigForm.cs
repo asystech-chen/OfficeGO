@@ -633,7 +633,13 @@ namespace OfficeInstaller
             MakeAutoSizeButton(odtButton);
             odtButton.Click += delegate { ExportOdtConfig(); };
 
+            Button uninstallButton = new Button();
+            uninstallButton.Text = "卸载 Office";
+            MakeAutoSizeButton(uninstallButton);
+            uninstallButton.Click += delegate { UninstallOfficeFromUi(); };
+
             buttons.Controls.Add(cancel);
+            buttons.Controls.Add(uninstallButton);
             buttons.Controls.Add(saveOnly);
             buttons.Controls.Add(odtButton);
             buttons.Controls.Add(start);
@@ -685,7 +691,7 @@ namespace OfficeInstaller
             quickBar.Controls.Add(keyButton, 1, 0);
             Controls.Add(quickBar);
 
-            SetupHints(start, saveOnly, odtButton, cancel, threeApps, keyButton);
+            SetupHints(start, saveOnly, odtButton, uninstallButton, cancel, threeApps, keyButton);
             InitializeProductSelection();
             WireSelectionEvents();
 

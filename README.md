@@ -39,9 +39,11 @@ OfficeGO.exe --download-only 仅下载，不安装
 OfficeGO.exe --config        打开配置窗口
 OfficeGO.exe --no-config-ui  不弹出配置窗口
 OfficeGO.exe --ini X:\a.ini  指定 INI
+OfficeGO.exe --uninstall     卸载已安装的 Click-to-Run Office
+OfficeGO.exe --uninstall-clean 卸载并彻底清理 Office 残留
 ```
 
-退出码：`0` 成功 / `1` 未处理的异常 / `2` 配置错误 / `4` 版本解析失败 / `5` 下载失败 / `6` 安装失败 / `7` 未获得管理员权限。
+退出码：`0` 成功 / `1` 未处理的异常 / `2` 配置错误 / `4` 版本解析失败 / `5` 下载失败 / `6` 安装失败 / `7` 未获得管理员权限 / `8` 卸载失败。
 
 ## 配置窗口
 
