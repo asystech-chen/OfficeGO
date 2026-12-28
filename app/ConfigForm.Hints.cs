@@ -7,7 +7,7 @@ namespace OfficeInstaller
     public sealed partial class ConfigForm
     {
         /// <summary>悬停提示（Windows 原生 ToolTip），各控件的作用说明。</summary>
-        private void SetupHints(Button start, Button saveOnly, Button cancel, Button threeApps, Button keyButton)
+        private void SetupHints(Button start, Button saveOnly, Button odtButton, Button cancel, Button threeApps, Button keyButton)
         {
             if (_hintTip == null)
             {
@@ -50,6 +50,7 @@ namespace OfficeInstaller
 
             SetHint(start, "按当前配置立即开始安装，不保存配置文件。");
             SetHint(saveOnly, "生成自动安装配置文件（officego.ini）并弹出分发教程。");
+            SetHint(odtButton, "按当前配置生成微软 Office Deployment Tool 的 configuration.xml；配合官方 ODT 的 setup.exe /configure 使用。");
             SetHint(cancel, "关闭配置窗口，不安装也不保存。");
         }
 

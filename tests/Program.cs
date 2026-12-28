@@ -27,6 +27,7 @@ namespace OfficeInstaller.Tests
             Run("Visio / Project 支持", TestVisioProject);
             Run("单独安装 Visio / Project", TestStandaloneAddons);
             Run("多产品密钥", TestMultiProductKeys);
+            Run("ODT 配置导出", TestOdtExport);
             Run("宽松配置回退", TestLenientConfig);
             Run("大小写不敏感", TestCaseInsensitiveIni);
             Run("在线安装参数", TestStreamingArgs);
@@ -815,6 +816,52 @@ namespace OfficeInstaller.Tests
             Equal(suiteKey, loaded.ProductKeys[0]);
             Equal(visioKey, loaded.ProductKeys[1]);
             Equal(projectKey, loaded.ProductKeys[2]);
+        }
+
+        private static void TestOdtExport()
+        {
+            InstallConfig cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = "ProPlus2024Volume";
+            cfg.Channel = "PerpetualVL2024";
+            cfg.Arch = "x64";
+            cfg.Languages = new List<string> { "zh-CN", "en-US" };
+            cfg.InstallVisio = true;
+            cfg.VisioEdition = "Std";
+            cfg.ExcludedApps = new List<string> { "Access", "OneDrive" };
+            cfg.KmsEnabled = true;
+            cfg.KmsHost = "kms.local";
+            cfg.ProductKeys.Add("XJ2XN-FW8RK-P4HMP-DKDBV-GCVGB");
+            cfg.DownloadMode = "Streaming";
+            cfg.Version = "16.0.20527.20150";
+            cfg.Normalize();
+
+            List<string> unsupported;
+            string xml = OdtConfig.Build(cfg, out unsupported);
+            System.Xml.XmlDocument doc = new System.Xml.XmlDocument();
+            doc.LoadXml(xml);
+            True(xml.Contains("OfficeClientEdition=\"64\""), "架构应为 64");
+            True(xml.Contains("Channel=\"PerpetualVL2024\""), "通道应映射");
+            True(xml.Contains("Version=\"16.0.20527.20150\""), "版本应写入");
+            True(xml.Contains("ID=\"ProPlus2024Volume\""), "主产品应写入");
+            True(xml.Contains("ID=\"VisioStd2024Volume\""), "Visio 附加项应写入");
+            True(xml.Contains("<ExcludeApp ID=\"Access\" />"), "排除 Access");
+            True(xml.Contains("<ExcludeApp ID=\"OneDrive\" />"), "排除 OneDrive");
+            True(xml.Contains("<Language ID=\"zh-CN\" />"), "语言应写入");
+            True(xml.Contains("Level=\"Full\""), "显示级别应映射");
+            True(xml.Contains("Enabled=\"FALSE\""), "自动更新默认关闭");
+            True(unsupported.Exists(delegate(string s) { return s.Contains("附加语言"); }), "附加语言应提示");
+            True(unsupported.Exists(delegate(string s) { return s.Contains("激活设置"); }), "激活设置应提示");
+            True(unsupported.Exists(delegate(string s) { return s.Contains("下载模式"); }), "下载模式应提示");
+
+            cfg = InstallConfig.Load(null, new CommandLine());
+            cfg.Product = ProductCatalog.SingleId("2024", false);
+            cfg.SingleApps = new List<string> { "Word", "Excel" };
+            cfg.Version = "16.0.20527.20150";
+            cfg.Normalize();
+            xml = OdtConfig.Build(cfg, out unsupported);
+            True(xml.Contains("ID=\"Word2024Retail\""), "单产品 Word 应展开");
+            True(xml.Contains("ID=\"Excel2024Retail\""), "单产品 Excel 应展开");
+            True(!xml.Contains("__Single"), "不应导出伪 ID");
         }
 
         private static void TestLtscDetection()

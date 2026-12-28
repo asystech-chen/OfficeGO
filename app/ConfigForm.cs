@@ -628,8 +628,14 @@ namespace OfficeInstaller
             saveOnly.Enabled = SavePath != null;
             saveOnly.Click += delegate { AcceptSaveOnly(); };
 
+            Button odtButton = new Button();
+            odtButton.Text = "导出 ODT 配置";
+            MakeAutoSizeButton(odtButton);
+            odtButton.Click += delegate { ExportOdtConfig(); };
+
             buttons.Controls.Add(cancel);
             buttons.Controls.Add(saveOnly);
+            buttons.Controls.Add(odtButton);
             buttons.Controls.Add(start);
 
             LinkLabel author = new LinkLabel();
@@ -679,7 +685,7 @@ namespace OfficeInstaller
             quickBar.Controls.Add(keyButton, 1, 0);
             Controls.Add(quickBar);
 
-            SetupHints(start, saveOnly, cancel, threeApps, keyButton);
+            SetupHints(start, saveOnly, odtButton, cancel, threeApps, keyButton);
             InitializeProductSelection();
             WireSelectionEvents();
 
