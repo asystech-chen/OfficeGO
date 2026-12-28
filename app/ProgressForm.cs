@@ -18,6 +18,7 @@ namespace OfficeInstaller
         private readonly Label _mode;
         private readonly CancellationTokenSource _cts;
         private readonly Button _cancel;
+        private readonly TableLayoutPanel _layout;
 
         public bool Cancelled { get; private set; }
 
@@ -31,8 +32,7 @@ namespace OfficeInstaller
         public ProgressForm(string version, CancellationTokenSource cts = null)
         {
             _cts = cts;
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
             Text = "OfficeGO - 下载";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
@@ -44,6 +44,7 @@ namespace OfficeInstaller
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
 
             TableLayoutPanel layout = new TableLayoutPanel();
+            _layout = layout;
             layout.Dock = DockStyle.Fill;
             layout.Padding = new Padding(18, 16, 18, 12);
             layout.ColumnCount = 2;
@@ -166,7 +167,25 @@ namespace OfficeInstaller
                 // Keep default icon.
             }
 
-            Load += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 205)); };
+            Load += delegate { ApplyDpiSizes(); };
+        }
+
+        private void ApplyDpiSizes()
+        {
+            float scale = DpiHelper.GetScale(this);
+            if (scale <= 1.01f)
+            {
+                return;
+            }
+
+            DpiHelper.ScaleControlMetrics(this, scale);
+            _layout.Padding = DpiHelper.ScalePadding(new Padding(18, 16, 18, 12), scale);
+            _layout.RowStyles[1].Height = (int)Math.Round(40 * scale);
+            _layout.RowStyles[3].Height = (int)Math.Round(30 * scale);
+            ClientSize = new Size(
+                (int)Math.Round(560 * scale),
+                (int)Math.Round(205 * scale));
+            _layout.PerformLayout();
         }
 
         private void RequestCancel()

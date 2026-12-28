@@ -17,6 +17,8 @@ namespace OfficeInstaller
         private readonly Label _status;
         private readonly LinkLabel _redeem;
         private readonly Button _ok;
+        private readonly Label _label;
+        private readonly FlowLayoutPanel _buttons;
         private KeyLookupResult _match;
         private bool _formatting;
 
@@ -25,8 +27,7 @@ namespace OfficeInstaller
 
         public KeyForm()
         {
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
 
             Text = "我有密钥";
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -38,6 +39,7 @@ namespace OfficeInstaller
             Font = new Font("Microsoft YaHei UI", 9F);
 
             Label label = new Label();
+            _label = label;
             label.Text = "请粘贴你的 Office 产品密钥（会自动补上短横线）：";
             label.AutoSize = true;
             label.Location = new Point(16, 16);
@@ -80,6 +82,7 @@ namespace OfficeInstaller
             _ok.Click += delegate { AcceptKey(); };
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();
+            _buttons = buttons;
             buttons.Dock = DockStyle.Bottom;
             buttons.AutoSize = true;
             buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -107,7 +110,30 @@ namespace OfficeInstaller
             }
 
             UpdateStatus();
-            Load += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 252)); };
+            Load += delegate { ApplyDpiSizes(); };
+        }
+
+        private void ApplyDpiSizes()
+        {
+            float scale = DpiHelper.GetScale(this);
+            if (scale <= 1.01f)
+            {
+                return;
+            }
+            int Scale(int value)
+            {
+                return (int)Math.Round(value * scale);
+            }
+
+            DpiHelper.ScaleControlMetrics(this, scale);
+            ClientSize = new Size(Scale(560), Scale(252));
+            _label.Location = new Point(Scale(16), Scale(16));
+            _key.Location = new Point(Scale(18), Scale(42));
+            _key.Width = ClientSize.Width - Scale(36);
+            _status.Location = new Point(Scale(18), Scale(76));
+            _status.Size = new Size(ClientSize.Width - Scale(36), Scale(74));
+            _redeem.Location = new Point(Scale(18), Scale(154));
+            _buttons.PerformLayout();
         }
 
         /// <summary>Uppercases, drops invalid characters and inserts dashes while typing.</summary>

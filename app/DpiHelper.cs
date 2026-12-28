@@ -47,6 +47,40 @@ namespace OfficeInstaller
             return 96;
         }
 
+        public static float GetScale(Control control)
+        {
+            float scale = GetSystemDpi() / 96f;
+            if (control != null && control.DeviceDpi > 0 && control.DeviceDpi / 96f > scale)
+            {
+                scale = control.DeviceDpi / 96f;
+            }
+            return scale < 1f ? 1f : scale;
+        }
+
+        public static Padding ScalePadding(Padding value, float scale)
+        {
+            return new Padding(
+                (int)Math.Round(value.Left * scale),
+                (int)Math.Round(value.Top * scale),
+                (int)Math.Round(value.Right * scale),
+                (int)Math.Round(value.Bottom * scale));
+        }
+
+        /// <summary>Scales Margin/Padding of every descendant once (fixed dialogs).</summary>
+        public static void ScaleControlMetrics(Control parent, float scale)
+        {
+            if (parent == null || scale <= 1f)
+            {
+                return;
+            }
+            foreach (Control child in parent.Controls)
+            {
+                child.Margin = ScalePadding(child.Margin, scale);
+                child.Padding = ScalePadding(child.Padding, scale);
+                ScaleControlMetrics(child, scale);
+            }
+        }
+
         public static void Enable()
         {
             // System DPI awareness is the safest option for WinForms on
