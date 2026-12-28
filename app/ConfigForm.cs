@@ -123,6 +123,7 @@ namespace OfficeInstaller
         private bool _projectAvailable;
         private readonly Logger _log;
         private readonly ToolTip _packageTip;
+        private readonly ToolTip _hintTip;
 
         public InstallConfig Result { get; private set; }
         public bool SaveOnly { get; private set; }
@@ -153,6 +154,12 @@ namespace OfficeInstaller
             ClientSize = new Size(760, 600);
             AutoScroll = false;
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
+
+            _hintTip = new ToolTip();
+            _hintTip.AutoPopDelay = 15000;
+            _hintTip.InitialDelay = 300;
+            _hintTip.ReshowDelay = 150;
+            _hintTip.ShowAlways = true;
 
             // Undocked + AutoSize inside a scrolling panel: rows that appear
             // later (Visio/Project) grow the panel instead of being clipped.
@@ -651,6 +658,7 @@ namespace OfficeInstaller
             quickBar.Controls.Add(keyButton, 1, 0);
             Controls.Add(quickBar);
 
+            SetupHints(start, saveOnly, cancel, threeApps, keyButton);
             InitializeProductSelection();
             WireSelectionEvents();
 
