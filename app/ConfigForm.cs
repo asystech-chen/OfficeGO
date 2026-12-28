@@ -477,7 +477,6 @@ namespace OfficeInstaller
             FlowLayoutPanel keyPanel = new FlowLayoutPanel();
             keyPanel.AutoSize = true;
             keyPanel.Controls.Add(_keyInput);
-            keyPanel.Controls.Add(_autoMatchButton);
             keyPanel.Controls.Add(_addKeyButton);
 
             _saveProductKey = new CheckBox();
@@ -488,6 +487,7 @@ namespace OfficeInstaller
             keyPanel.Controls.Add(_saveProductKey);
 
             AddRow(activationTable, ref activationRow, "产品密钥（可选）", keyPanel);
+            AddRow(activationTable, ref activationRow, "自动匹配", _autoMatchButton);
 
             _keyStatus = new Label();
             _keyStatus.AutoSize = true;
