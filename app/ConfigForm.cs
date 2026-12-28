@@ -435,6 +435,7 @@ namespace OfficeInstaller
             portLabel.Text = "端口";
             portLabel.AutoSize = true;
             portLabel.Margin = new Padding(8, 6, 4, 0);
+            kmsPanel.SetFlowBreak(_kmsHost, true);
             kmsPanel.Controls.Add(portLabel);
             kmsPanel.Controls.Add(_kmsPort);
             _kmsEnabled.CheckedChanged += delegate { UpdateKeyControlsEnabled(); };
@@ -495,6 +496,7 @@ namespace OfficeInstaller
             _keyList = new ListBox();
             _keyList.Width = 480;
             _keyList.Height = 66;
+            _keyList.Margin = new Padding(0, 3, 0, 3);
             _keyList.IntegralHeight = false;
             _keyList.HorizontalScrollbar = true;
             _keyList.KeyDown += delegate(object sender, KeyEventArgs e)
@@ -653,10 +655,16 @@ namespace OfficeInstaller
             AcceptButton = _saveButton.Enabled ? _saveButton : once;
             CancelButton = cancel;
 
-            Shown += delegate
+            // Sizing before the window is shown avoids the initial visible
+            // resize (and any intermediate overlapping layout).
+            Load += delegate
             {
                 ApplyDpiSizes();
+                PerformLayout();
                 FitWindow();
+            };
+            Shown += delegate
+            {
                 StartVersionLookup();
                 StartPackageScan();
             };

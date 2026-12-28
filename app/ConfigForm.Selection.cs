@@ -555,7 +555,7 @@ namespace OfficeInstaller
         {
             if (!IsHandleCreated)
             {
-                FitWindow();
+                // The first fit happens in Load, before the window is shown.
                 return;
             }
             BeginInvoke(new Action(FitWindow));

@@ -201,7 +201,6 @@ namespace OfficeInstaller
         {
             ComboBox box = new ComboBox();
             box.DropDownStyle = editable ? ComboBoxStyle.DropDown : ComboBoxStyle.DropDownList;
-            box.MinimumSize = new Size(300, 0);
             box.Width = 360;
             return box;
         }
@@ -210,7 +209,6 @@ namespace OfficeInstaller
         {
             TextBox box = new TextBox();
             box.Text = value ?? string.Empty;
-            box.MinimumSize = new Size(360, 0);
             box.Width = 520;
             return box;
         }
