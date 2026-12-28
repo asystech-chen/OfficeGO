@@ -358,25 +358,57 @@ namespace OfficeInstaller
                 if (!already)
                 {
                     string inputSlot = ProductCatalog.KeySlot(inputMatch.ProductId);
+                    ListViewItem conflictItem = null;
+                    KeyEntry conflictEntry = null;
                     foreach (ListViewItem item in _keyList.Items)
                     {
                         KeyEntry existing = item.Tag as KeyEntry;
-                        if (existing == null || inputSlot == null ||
-                            !string.Equals(existing.Slot, inputSlot, StringComparison.OrdinalIgnoreCase))
+                        if (existing != null && inputSlot != null &&
+                            string.Equals(existing.Slot, inputSlot, StringComparison.OrdinalIgnoreCase))
                         {
-                            continue;
+                            conflictItem = item;
+                            conflictEntry = existing;
+                            break;
                         }
-                        _keyList.SelectedItems.Clear();
-                        item.Selected = true;
-                        item.EnsureVisible();
-                        MessageBox.Show(this,
-                            "已经存在同一个产品的密钥：\r\n" + existing.Product +
-                            "\r\n\r\n同一个产品只能保留一个密钥，请先移除列表里的旧密钥再添加。",
-                            "产品密钥", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        _keyInput.Focus();
-                        return;
                     }
-                    keys.Add(inputCanonical);
+                    if (conflictEntry != null)
+                    {
+                        _keyList.SelectedItems.Clear();
+                        conflictItem.Selected = true;
+                        conflictItem.EnsureVisible();
+                        DialogResult replace = MessageBox.Show(this,
+                            "列表中已有同一个产品的密钥：\r\n" +
+                            conflictEntry.Product + "\r\n" + conflictEntry.Key + "\r\n\r\n" +
+                            "是否用输入框里的新密钥替换它？\r\n" +
+                            "选「是」：用新密钥替换旧密钥并继续自动匹配。\r\n" +
+                            "选「否」：保留旧密钥，取消本次自动匹配。",
+                            "密钥冲突", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                        if (replace != DialogResult.Yes)
+                        {
+                            _keyInput.Focus();
+                            return;
+                        }
+                        conflictEntry.Key = inputCanonical;
+                        conflictEntry.Product = ProductLabel(inputMatch);
+                        conflictEntry.Recognized = true;
+                        conflictItem.Text = inputCanonical;
+                        conflictItem.SubItems[1].Text = conflictEntry.Product;
+                        conflictItem.ToolTipText = conflictEntry.Product;
+                        _keyList.Invalidate();
+                        keys.Clear();
+                        foreach (ListViewItem item in _keyList.Items)
+                        {
+                            KeyEntry entry = item.Tag as KeyEntry;
+                            if (entry != null)
+                            {
+                                keys.Add(entry.Key);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        keys.Add(inputCanonical);
+                    }
                 }
             }
 
