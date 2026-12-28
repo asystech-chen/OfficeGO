@@ -107,7 +107,7 @@ namespace OfficeInstaller
             }
 
             UpdateStatus();
-            Shown += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 252)); };
+            Load += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 252)); };
         }
 
         /// <summary>Uppercases, drops invalid characters and inserts dashes while typing.</summary>

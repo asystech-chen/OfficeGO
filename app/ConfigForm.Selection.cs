@@ -562,16 +562,20 @@ namespace OfficeInstaller
         }
 
         /// <summary>
-        /// Applies font/DPI-derived sizes after the form is created. Doing this
-        /// in Shown (instead of the constructor) keeps it correct when the
-        /// process reports a different DPI than the one used for layout.
+        /// Single source of DPI scaling for this form (AutoScaleMode = None).
+        /// Widths/heights, table columns, margins, paddings and minimum size
+        /// are all scaled once from their 96-DPI design values.
         /// </summary>
         private void ApplyDpiSizes()
         {
-            float scale = Math.Max(1f, DpiHelper.GetSystemDpi() / 96f);
+            float scale = DpiHelper.GetSystemDpi() / 96f;
             if (DeviceDpi > 0 && DeviceDpi / 96f > scale)
             {
                 scale = DeviceDpi / 96f;
+            }
+            if (scale < 1f)
+            {
+                scale = 1f;
             }
 
             _dpiScale = scale;
@@ -579,6 +583,9 @@ namespace OfficeInstaller
             {
                 return (int)Math.Round(value * scale);
             }
+
+            ScaleControlMetrics(this, scale);
+            MinimumSize = new Size(Scale(DesignMinWidth), Scale(DesignMinHeight));
 
             foreach (TableLayoutPanel grid in new[] { _table, _activationTable })
             {
@@ -607,7 +614,7 @@ namespace OfficeInstaller
             _kmsPort.Width = Scale(80);
             _keyInput.Width = Scale(300);
             _keyList.Width = Scale(480);
-            _keyList.Height = Math.Max(Scale(60), _keyList.ItemHeight * 3 + 2);
+            _keyList.Height = Math.Max(Scale(60), _keyList.ItemHeight * 3 + Scale(2));
             _keyStatus.MaximumSize = new Size(Scale(350), 0);
 
             foreach (TableLayoutPanel grid in new[] { _table, _activationTable })
@@ -639,15 +646,46 @@ namespace OfficeInstaller
 
             // Whole rows only: a partial last row looks like clipped text.
             _extraLanguages.Height = Math.Max(Scale(90),
-                _extraLanguages.ItemHeight * 6 + 2);
+                _extraLanguages.ItemHeight * 6 + Scale(2));
             _components.Height = Math.Max(Scale(80),
-                _components.ItemHeight * 4 + 2);
+                _components.ItemHeight * 4 + Scale(2));
 
             _extraLanguages.ColumnWidth = MeasureColumnWidth(
                 _extraLanguages, LanguageCatalog.All, Scale(200));
             _components.ColumnWidth = Math.Max(
                 MeasureColumnWidth(_components, AllComponents, Scale(120)),
                 MeasureColumnWidth(_components, new[] { OnlyAddonsOption }, Scale(120)));
+        }
+
+        private void ScaleControlMetrics(Control parent, float scale)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                Padding margin;
+                if (!_designMargins.TryGetValue(child, out margin))
+                {
+                    margin = child.Margin;
+                    _designMargins[child] = margin;
+                }
+                Padding padding;
+                if (!_designPaddings.TryGetValue(child, out padding))
+                {
+                    padding = child.Padding;
+                    _designPaddings[child] = padding;
+                }
+                child.Margin = ScalePadding(margin, scale);
+                child.Padding = ScalePadding(padding, scale);
+                ScaleControlMetrics(child, scale);
+            }
+        }
+
+        private static Padding ScalePadding(Padding value, float scale)
+        {
+            return new Padding(
+                (int)Math.Round(value.Left * scale),
+                (int)Math.Round(value.Top * scale),
+                (int)Math.Round(value.Right * scale),
+                (int)Math.Round(value.Bottom * scale));
         }
 
         /// <summary>

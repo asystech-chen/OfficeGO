@@ -83,6 +83,10 @@ namespace OfficeInstaller
         private TableLayoutPanel _quickBar;
         private bool _userSized;
         private float _dpiScale = 1f;
+        private readonly Dictionary<Control, Padding> _designMargins = new Dictionary<Control, Padding>();
+        private readonly Dictionary<Control, Padding> _designPaddings = new Dictionary<Control, Padding>();
+        private const int DesignMinWidth = 680;
+        private const int DesignMinHeight = 400;
 
         private static readonly string[] AllComponents =
         {
@@ -129,8 +133,10 @@ namespace OfficeInstaller
         public ConfigForm(InstallConfig source, string iniPath, Logger log)
         {
             _log = log ?? Logger.Disabled();
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            // All DPI scaling is applied explicitly in ApplyDpiSizes (see
+            // Selection.cs); letting WinForms auto-scale as well would scale
+            // sizes and paddings twice on high-DPI Windows.
+            AutoScaleMode = AutoScaleMode.None;
             _source = source.Clone();
             SavePath = ChooseSavePath(iniPath);
 

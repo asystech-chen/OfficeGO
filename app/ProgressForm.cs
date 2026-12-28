@@ -166,7 +166,7 @@ namespace OfficeInstaller
                 // Keep default icon.
             }
 
-            Shown += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 205)); };
+            Load += delegate { DpiHelper.ScaleFormIfNeeded(this, new Size(560, 205)); };
         }
 
         private void RequestCancel()
