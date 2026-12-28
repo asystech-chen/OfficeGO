@@ -692,13 +692,13 @@ namespace OfficeInstaller
             _aboutVersion = aboutVersion;
 
             Label aboutTagline = new Label();
-            aboutTagline.Text = "下载、安装、卸载，一次搞定";
+            aboutTagline.Text = "极轻量的 Office 部署与清理工具";
             aboutTagline.AutoSize = true;
             _aboutTagline = aboutTagline;
 
             Label aboutDesc = new Label();
-            aboutDesc.Text = "从微软官方 CDN 下载原版安装文件，调用 Office 自带的 Click-to-Run 引擎安装；" +
-                             "产品、架构、组件和语言都可以自己选，装完还能干净卸载。";
+            aboutDesc.Text = "OfficeGO 是一款极轻量的 Office 部署和清理工具，可以进行高度自定义的 Office 下载、安装、激活工作，" +
+                             "从微软官方 CDN 下载官方原版 Office 安装包并调用自带的安装器进行安装。同时也支持彻底卸载 Office。";
             aboutDesc.AutoSize = true;
             aboutDesc.MaximumSize = new Size(460, 0);
             aboutDesc.TextAlign = ContentAlignment.MiddleCenter;
