@@ -62,6 +62,7 @@ namespace OfficeInstaller
         private Label _uninstallInfo;
         private Button _uninstallNormalButton;
         private Button _uninstallCleanButton;
+        private CheckBox _uninstallAllCheck;
         private TabControl _tabs;
         private TabPage _installTab;
         private TabPage _activationTab;
@@ -603,6 +604,11 @@ namespace OfficeInstaller
             MakeAutoSizeButton(_uninstallCleanButton);
             _uninstallCleanButton.Click += delegate { RunUninstallFromTab(true); };
             AddRow(uninstallTable, ref uninstallRow, "彻底清理", _uninstallCleanButton);
+
+            _uninstallAllCheck = new CheckBox();
+            _uninstallAllCheck.Text = "卸载全部 Office（OfficeScrubber ALL 流程）";
+            _uninstallAllCheck.AutoSize = true;
+            AddRow(uninstallTable, ref uninstallRow, "全部卸载", _uninstallAllCheck);
 
             Panel scroll = NewScrollPanel(table);
             _scroll = scroll;

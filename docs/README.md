@@ -45,6 +45,7 @@ OfficeGO.exe               正式安装
 | `--no-config-ui` | 不弹出配置窗口，缺失/错误时直接用默认值 |
 | `--uninstall` | 正常卸载已安装的 Click-to-Run Office |
 | `--uninstall-clean` | 卸载并彻底清理残留（参考 OfficeScrubber：ClickToRun 注册表、ARP、服务、计划任务、Office 目录、SPP/OSPP 许可证） |
+| `--uninstall-all` | 运行内嵌的 OfficeScrubber AIO 脚本 Scrub ALL（`/A`）流程，清理检测到的全部 Office 版本 |
 | `--offline-only` | 只允许离线安装 |
 | `--online-only` | 强制在线下载并安装 |
 | `--download` | 先下载到缓存，再从缓存安装 |
@@ -86,7 +87,7 @@ OfficeGO.exe               正式安装
 - 保存时按「手填 > 在线最新 > 内置快照」写入 `Version=`；断网时直接写快照，不再提示。Windows 7 固定 `16.0.12527.22286`
 
 - 「开始安装」：只对本次运行生效，不写 INI
-- 「卸载」选项卡：显示当前检测到的 Click-to-Run Office，提供「卸载当前安装的 Office」和「强力卸载并清理残留」两个操作
+- 「卸载」选项卡：显示当前检测到的 Click-to-Run Office，提供「卸载当前安装的 Office」和「强力卸载并清理残留」；勾选「卸载全部 Office（OfficeScrubber ALL 流程）」后操作改走 AIO 脚本 ALL 流程
 - 「导出 ODT 配置」：生成微软 Office Deployment Tool 的 configuration.xml；不受 ODT 支持的配置项（激活/下载参数、附加语言仅校对、双架构等）会先弹窗列出，确认后再导出
 - 「生成自动安装配置文件」：只写 INI，不执行安装，并弹出分发教程
   - 把 OfficeGO.exe 与生成的 INI 放同一目录，双击 exe 即按配置自动安装

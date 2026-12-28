@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
+using System.Reflection;
 using System.Threading;
 using Microsoft.Win32;
 using OfficeInstaller.Core;
@@ -131,6 +132,87 @@ namespace OfficeInstaller
                 : "卸载/清理完成，但有以下问题：\r\n- " + string.Join("\r\n- ", problems.ToArray());
             log.Info(result.Message.Replace("\r\n", " "));
             return result;
+        }
+
+        internal static Result RunAllScrub(Logger log)
+        {
+            log = log ?? Logger.Disabled();
+            Result result = new Result();
+            string root = Path.Combine(Path.GetTempPath(), "OfficeGO", "OfficeScrubber");
+            try
+            {
+                ExtractScrubber(root);
+            }
+            catch (Exception ex)
+            {
+                log.Error("释放 OfficeScrubber 脚本失败", ex);
+                result.Message = "无法准备 OfficeScrubber 脚本：" + ex.Message;
+                return result;
+            }
+
+            string cmdPath = Path.Combine(root, "OfficeScrubber.cmd");
+            string logFile = Path.Combine(root, "scrubber.log");
+            string arguments = "/c \"\"" + cmdPath + "\" /A -qedit > \"" + logFile + "\" 2>&1\"";
+            log.Info("执行 OfficeScrubber Scrub ALL: " + cmdPath + " /A -qedit");
+            int exitCode = RunProcess("cmd.exe", arguments, log, 2 * 60 * 60 * 1000);
+            log.Info("OfficeScrubber 退出码: " + exitCode + "，日志: " + logFile);
+
+            bool stillPresent = IsC2RPresent();
+            result.RebootRequired = stillPresent;
+            result.Success = exitCode == 0;
+            if (exitCode != 0)
+            {
+                result.Message = "OfficeScrubber ALL 流程返回 " + exitCode + "。\r\n日志：" + logFile;
+            }
+            else if (stillPresent)
+            {
+                result.Message = "OfficeScrubber ALL 流程已执行，但仍检测到 ClickToRun 注册表，可能需要重启或检查日志。\r\n日志：" + logFile;
+            }
+            else
+            {
+                result.Message = "已通过 OfficeScrubber Scrub ALL 流程卸载并清理全部 Office。\r\n日志：" + logFile;
+            }
+            log.Info(result.Message.Replace("\r\n", " "));
+            return result;
+        }
+
+        private static readonly string[] ScrubberScripts =
+        {
+            "OffScrubC2R.vbs", "OffScrub_O16msi.vbs", "OffScrub_O15msi.vbs",
+            "OffScrub10.vbs", "OffScrub07.vbs", "OffScrub03.vbs", "CleanOffice.txt"
+        };
+
+        private static void ExtractScrubber(string root)
+        {
+            Directory.CreateDirectory(root);
+            string bin = Path.Combine(root, "bin");
+            Directory.CreateDirectory(bin);
+            WriteResource("OfficeInstaller.Scrubber.OfficeScrubber.cmd",
+                Path.Combine(root, "OfficeScrubber.cmd"));
+            foreach (string name in ScrubberScripts)
+            {
+                WriteResource("OfficeInstaller.Scrubber.bin." + name,
+                    Path.Combine(bin, name));
+            }
+        }
+
+        private static void WriteResource(string resourceName, string path)
+        {
+            using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+            {
+                if (input == null)
+                {
+                    throw new IOException("缺少内嵌资源: " + resourceName);
+                }
+                if (File.Exists(path) && new FileInfo(path).Length == input.Length)
+                {
+                    return;
+                }
+                using (FileStream output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    input.CopyTo(output);
+                }
+            }
         }
 
         private static string RewriteUninstallCommand(string command)

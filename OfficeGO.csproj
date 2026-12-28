@@ -28,6 +28,14 @@
     <Compile Remove="YAOCTRI\**\*.cs" />
     <EmbeddedResource Include="core\OfficeKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.OfficeKeyIndex.tsv.gz" />
     <EmbeddedResource Include="core\WindowsKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.WindowsKeyIndex.tsv.gz" />
+    <EmbeddedResource Include="assets\scrubber\OfficeScrubber.cmd" LogicalName="OfficeInstaller.Scrubber.OfficeScrubber.cmd" />
+    <EmbeddedResource Include="assets\scrubber\scripts\OffScrubC2R.vbs" LogicalName="OfficeInstaller.Scrubber.bin.OffScrubC2R.vbs" />
+    <EmbeddedResource Include="assets\scrubber\scripts\OffScrub_O16msi.vbs" LogicalName="OfficeInstaller.Scrubber.bin.OffScrub_O16msi.vbs" />
+    <EmbeddedResource Include="assets\scrubber\scripts\OffScrub_O15msi.vbs" LogicalName="OfficeInstaller.Scrubber.bin.OffScrub_O15msi.vbs" />
+    <EmbeddedResource Include="assets\scrubber\scripts\OffScrub10.vbs" LogicalName="OfficeInstaller.Scrubber.bin.OffScrub10.vbs" />
+    <EmbeddedResource Include="assets\scrubber\scripts\OffScrub07.vbs" LogicalName="OfficeInstaller.Scrubber.bin.OffScrub07.vbs" />
+    <EmbeddedResource Include="assets\scrubber\scripts\OffScrub03.vbs" LogicalName="OfficeInstaller.Scrubber.bin.OffScrub03.vbs" />
+    <EmbeddedResource Include="assets\scrubber\scripts\CleanOffice.txt" LogicalName="OfficeInstaller.Scrubber.bin.CleanOffice.txt" />
   </ItemGroup>
 
   <ItemGroup>

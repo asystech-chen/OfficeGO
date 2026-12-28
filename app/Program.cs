@@ -60,7 +60,9 @@ namespace OfficeInstaller
 
                 if (cli.Uninstall)
                 {
-                    OfficeUninstaller.Result result = OfficeUninstaller.Run(cli.UninstallClean, log);
+                    OfficeUninstaller.Result result = cli.UninstallAll
+                        ? OfficeUninstaller.RunAllScrub(log)
+                        : OfficeUninstaller.Run(cli.UninstallClean, log);
                     MessageBox.Show(result.Message, "卸载 Office",
                         MessageBoxButtons.OK,
                         result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);

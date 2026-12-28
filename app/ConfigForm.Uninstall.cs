@@ -11,22 +11,37 @@ namespace OfficeInstaller
         private void RunUninstallFromTab(bool clean)
         {
             string info = OfficeUninstaller.DescribeInstalled();
-            string title = clean ? "强力卸载并清理残留" : "卸载当前安装的 Office";
-            string prompt = clean
-                ? "将卸载当前安装的 Office，并彻底清理残留注册表、缓存和激活信息。\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？"
-                : "将卸载当前安装的 Office（保留个人设置和激活残留）。\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？";
+            bool runAll = _uninstallAllCheck != null && _uninstallAllCheck.Checked;
+            string title = runAll ? "卸载全部 Office" : (clean ? "强力卸载并清理残留" : "卸载当前安装的 Office");
+            string prompt;
+            if (runAll)
+            {
+                prompt = "已勾选「卸载全部 Office」，将执行 OfficeScrubber 的 Scrub ALL 流程：" +
+                    "卸载检测到的 Office 版本，在 Windows 7+ 上强制清理 C2R / Office 2016 MSI，并清理许可证和残留。" +
+                    "\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？";
+            }
+            else
+            {
+                prompt = clean
+                    ? "将卸载当前安装的 Office，并彻底清理残留注册表、缓存和激活信息。\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？"
+                    : "将卸载当前安装的 Office（保留个人设置和激活残留）。\r\n\r\n检测到：\r\n" + info + "\r\n\r\n继续吗？";
+            }
             if (MessageBox.Show(this, prompt, title, MessageBoxButtons.YesNo,
-                    clean ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes)
+                    (clean || runAll) ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes)
             {
                 return;
             }
 
             OfficeUninstaller.Result result = null;
-            using (Form wait = CreateUninstallWaitForm(clean))
+            using (Form wait = CreateUninstallWaitForm(runAll
+                ? "正在执行 OfficeScrubber ALL 流程，请稍候…"
+                : (clean ? "正在彻底卸载 Office，请稍候…" : "正在卸载 Office，请稍候…")))
             {
                 Task task = Task.Factory.StartNew(delegate
                 {
-                    result = OfficeUninstaller.Run(clean, _log);
+                    result = runAll
+                        ? OfficeUninstaller.RunAllScrub(_log)
+                        : OfficeUninstaller.Run(clean, _log);
                 });
                 Timer timer = new Timer();
                 timer.Interval = 200;
@@ -57,7 +72,7 @@ namespace OfficeInstaller
             }
         }
 
-        private Form CreateUninstallWaitForm(bool clean)
+        private Form CreateUninstallWaitForm(string message)
         {
             Form wait = new Form();
             wait.Text = "卸载 Office";
@@ -68,11 +83,11 @@ namespace OfficeInstaller
             wait.ShowInTaskbar = false;
             wait.ControlBox = false;
             wait.AutoScaleMode = AutoScaleMode.Dpi;
-            wait.ClientSize = new Size(380, 110);
+            wait.ClientSize = new Size(420, 110);
             wait.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
 
             Label label = new Label();
-            label.Text = clean ? "正在彻底卸载 Office，请稍候…" : "正在卸载 Office，请稍候…";
+            label.Text = message;
             label.AutoSize = false;
             label.Dock = DockStyle.Top;
             label.Height = 44;
