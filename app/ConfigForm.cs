@@ -651,10 +651,23 @@ namespace OfficeInstaller
             aboutIcon.SizeMode = PictureBoxSizeMode.Zoom;
             try
             {
-                Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-                if (appIcon != null)
+                using (Stream iconStream = typeof(ConfigForm).Assembly.GetManifestResourceStream("OfficeGO.officego-icon.png"))
                 {
-                    aboutIcon.Image = appIcon.ToBitmap();
+                    if (iconStream != null)
+                    {
+                        using (Image iconImage = Image.FromStream(iconStream))
+                        {
+                            aboutIcon.Image = new Bitmap(iconImage);
+                        }
+                    }
+                }
+                if (aboutIcon.Image == null)
+                {
+                    Icon appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                    if (appIcon != null)
+                    {
+                        aboutIcon.Image = appIcon.ToBitmap();
+                    }
                 }
             }
             catch

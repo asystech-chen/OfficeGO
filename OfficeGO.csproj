@@ -15,7 +15,7 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AppConfig></AppConfig>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>0.8.2</Version>
+    <Version>0.8.3</Version>
     <Company>ASYS科技</Company>
     <Product>OfficeGO</Product>
     <Description>Office Click-to-Run 安装器</Description>
@@ -26,6 +26,7 @@
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
     <Compile Remove="YAOCTRI\**\*.cs" />
+    <EmbeddedResource Include="assets\officego-icon.png" LogicalName="OfficeGO.officego-icon.png" />
     <EmbeddedResource Include="core\OfficeKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.OfficeKeyIndex.tsv.gz" />
     <EmbeddedResource Include="core\WindowsKeyIndex.tsv.gz" LogicalName="OfficeInstaller.Core.WindowsKeyIndex.tsv.gz" />
   </ItemGroup>
