@@ -42,7 +42,7 @@ namespace OfficeInstaller
             SetHint(_kmsPort, "KMS 服务器端口，默认 1688。");
             SetHint(_keyInput, "粘贴 25 位 Office 产品密钥，会自动补短横线。" +
                               "可输入多个产品的密钥，同一产品只能保留一个。");
-            SetHint(_autoMatchButton, "识别当前输入的密钥，自动切换产品/通道并加入密钥列表，然后切回「安装」页显示结果。");
+            SetHint(_autoMatchButton, "优先识别输入框中的密钥；输入框为空时用列表中选中的密钥（未选中则优先 Office 套件密钥）。识别成功后自动切换产品/通道，并切回「安装」页显示结果。");
             SetHint(_addKeyButton, "把输入框里的密钥加入下方列表。同一产品已有密钥时会提示先移除旧密钥。");
             SetHint(_saveProductKey, "勾选后把密钥加密写入配置文件；不勾选则只在本次安装使用。");
             SetHint(_keyList, "已添加的产品密钥。绿色＝已识别产品，橙色＝未识别；选中后点「移除选中」或按 Delete 删除。");
