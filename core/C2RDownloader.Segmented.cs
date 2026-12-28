@@ -13,6 +13,10 @@ namespace OfficeInstaller.Core
 {
     public static partial class C2RDownloader
     {
+        // When less than this remains in the file, never abort the round for
+        // low aggregate speed: the few last chunks can legitimately be slow.
+        private const long TailGuardBytes = 32L * 1024 * 1024;
+
         private static bool TryDownloadSegmented(
             C2RFile file, string target, Logger log, ProgressState state, int threads,
             System.Threading.SemaphoreSlim writeGate, CancellationToken token,
@@ -88,6 +92,9 @@ namespace OfficeInstaller.Core
                 for (int round = 0; round < 5; round++)
                 {
                     int roundWorkers = workers;
+                    // Measure this round against its own peak, not a previous
+                    // round's (possibly achieved with more connections).
+                    state.ResetSpeedStats();
                     state.Mode = roundWorkers + " 线程";
                     int next = firstChunk - 1;
                     CancellationTokenSource roundCts =
@@ -112,7 +119,7 @@ namespace OfficeInstaller.Core
                                 long end = Math.Min(size - 1, start + chunkSize - 1);
                                 parts[index] = PartPath(target, chunkSize, index);
                                 DownloadSegment(file, start, end, parts[index], index, log, state, writeGate,
-                                    roundCts.Token, minSpeedKBps, stallSeconds, roundWorkers);
+                                    roundCts.Token, minSpeedKBps, stallSeconds, roundWorkers, round > 0);
                             }
                         }, TaskCreationOptions.LongRunning);
                     }
@@ -141,7 +148,9 @@ namespace OfficeInstaller.Core
 
                             double peak = state.PeakSpeedBytesPerSecond();
                             double floor = Math.Max(256.0 * 1024.0, peak * 0.05);
-                            if (roundWorkers > 1 && peak >= 1024.0 * 1024.0 && rate < floor)
+                            long fileRemaining = size - state.CurrentFileBytes();
+                            if (roundWorkers > 1 && peak >= 1024.0 * 1024.0 && rate < floor &&
+                                fileRemaining > TailGuardBytes)
                             {
                                 lowWindows++;
                                 if (lowWindows >= 2)
@@ -173,10 +182,9 @@ namespace OfficeInstaller.Core
                         {
                             throw new OperationCanceledException(token);
                         }
-                        int nextWorkers = Math.Max(1, roundWorkers / 2);
                         log.Warn("分段总速度持续偏低（" + FormatSize((long)lastRate) + "/s），" +
-                                 "放弃当前连接并降并发重试: " + roundWorkers + " -> " + nextWorkers);
-                        workers = nextWorkers;
+                                 "放弃当前连接，剩余部分改用单线程下载");
+                        workers = 1;
                         continue;
                     }
 
@@ -262,7 +270,8 @@ namespace OfficeInstaller.Core
         private static void DownloadSegment(
             C2RFile file, long start, long end, string partPath,
             int index, Logger log, ProgressState state, System.Threading.SemaphoreSlim writeGate,
-            CancellationToken token, int minSpeedKBps, int stallSeconds, int workerCount)
+            CancellationToken token, int minSpeedKBps, int stallSeconds, int workerCount,
+            bool freshConnection)
         {
             long segmentLength = end - start + 1;
             DateTime started = DateTime.UtcNow;
@@ -270,6 +279,7 @@ namespace OfficeInstaller.Core
             long writeTicks = 0;
 
             int stallReconnects = 0;
+            bool useRelativeRule = true;
             bool watchdogEnabled = true;
             for (int attempt = 1; attempt <= MaxAttempts; )
             {
@@ -303,9 +313,13 @@ namespace OfficeInstaller.Core
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 60000;
                     request.ServicePoint.ConnectionLimit = 32;
-                    // A retry gets a fresh connection instead of reusing a
-                    // connection the proxy/CDN may have throttled.
                     request.KeepAlive = attempt == 1 && stallReconnects == 0;
+                    if (attempt > 1 || stallReconnects > 0 || freshConnection)
+                    {
+                        // Force a brand-new connection instead of reusing a
+                        // pooled one the proxy/CDN may already have throttled.
+                        request.ConnectionGroupName = Guid.NewGuid().ToString("N");
+                    }
 
                     using (token.Register(delegate { try { request.Abort(); } catch { } }))
                     using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
@@ -323,7 +337,8 @@ namespace OfficeInstaller.Core
                             long written = existing;
                             state.SetSegment(index, written);
                             SpeedWatchdog watchdog = watchdogEnabled
-                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, workerCount)
+                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, workerCount,
+                                    useRelativeRule)
                                 : null;
 
                             while (true)
@@ -385,14 +400,21 @@ namespace OfficeInstaller.Core
                 catch (StallException ex)
                 {
                     stallReconnects++;
-                    bool givingUp = stallReconnects >= MaxStallReconnects;
-                    if (givingUp)
+                    if (stallReconnects >= MaxStallReconnects * 2)
                     {
+                        // Several fresh connections all crawled: stop reconnecting
+                        // and let the transfer finish at the available speed.
                         watchdogEnabled = false;
                     }
-                    state.Status = givingUp
-                        ? "速度异常，已降速继续下载"
-                        : "速度异常，正在重连（" + stallReconnects + "/" + MaxStallReconnects + "）";
+                    else if (stallReconnects >= MaxStallReconnects)
+                    {
+                        // Reconnects did not restore speed; keep watching with the
+                        // absolute floor only.
+                        useRelativeRule = false;
+                    }
+                    state.Status = watchdogEnabled
+                        ? "速度异常，正在重连（" + Math.Min(stallReconnects, MaxStallReconnects) + "/" + MaxStallReconnects + "）"
+                        : "速度异常，已降速继续下载";
                     state.Emit(true);
                     log.Warn("链路低速，重连（" + stallReconnects + "）: " + file.RelativePath +
                               "#" + index + "，" + FormatSize((long)ex.BytesPerSecond) + "/s（阈值 " +

@@ -110,6 +110,7 @@ namespace OfficeInstaller.Core
                 _lastSpeedAt = DateTime.UtcNow;
                 _lastProgressAt = DateTime.UtcNow;
                 _speed = 0;
+                _peakSpeed = 0;
                 _merging = false;
                 _mergeDone = 0;
                 _mergeTotal = 0;
@@ -240,6 +241,31 @@ namespace OfficeInstaller.Core
             lock (_gate)
             {
                 return _peakSpeed;
+            }
+        }
+
+        /// <summary>
+        /// Clears speed statistics so a new file or a new round measures its own
+        /// peak instead of inheriting an earlier, possibly higher rate.
+        /// </summary>
+        public void ResetSpeedStats()
+        {
+            lock (_gate)
+            {
+                _speed = 0;
+                _peakSpeed = 0;
+                _lastDone = DoneLocked;
+                _lastSpeedAt = DateTime.UtcNow;
+                _lastProgressAt = DateTime.UtcNow;
+            }
+        }
+
+        /// <summary>Bytes of the file currently being downloaded (all segments).</summary>
+        public long CurrentFileBytes()
+        {
+            lock (_gate)
+            {
+                return _current;
             }
         }
 

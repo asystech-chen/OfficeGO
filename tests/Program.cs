@@ -379,6 +379,29 @@ namespace OfficeInstaller.Tests
             {
                 True(!Feed(fast, 5 * 1024 * 1024 * 10, 10, out rate), "5 MB/s 不应触发重连");
             }
+
+            // 关闭相对阈值后只剩绝对下限：300 KB/s 不应触发重连。
+            C2RDownloader.SpeedWatchdog absoluteOnly =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 30, state, 8, false);
+            for (int i = 0; i < 3; i++)
+            {
+                True(!Feed(absoluteOnly, 1024 * 300 * 10, 10, out rate),
+                    "关闭相对阈值后 300 KB/s 不应触发重连");
+            }
+            Equal(256L * 1024, absoluteOnly.LastThreshold);
+
+            // 重置后峰值归零：新的一轮/新文件不用旧的峰值。
+            state.ResetSpeedStats();
+            Equal(0.0, state.PeakSpeedBytesPerSecond());
+
+            // 重置后相对阈值重新从本轮峰值算。
+            typeof(ProgressState)
+                .GetField("_peakSpeed", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(state, 8.0 * 1024 * 1024);
+            C2RDownloader.SpeedWatchdog oneThread =
+                new C2RDownloader.SpeedWatchdog(256 * 1024, 30, state, 1);
+            True(!Feed(oneThread, 1024 * 1024 * 10, 10, out rate), "单线程 1 MB/s 达到阈值");
+            Equal((long)(8.0 * 1024 * 1024) / 1 / 3, oneThread.LastThreshold);
         }
 
         private static bool Feed(

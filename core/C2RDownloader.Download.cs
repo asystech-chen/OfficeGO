@@ -90,6 +90,7 @@ namespace OfficeInstaller.Core
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             DateTime fileStarted = DateTime.UtcNow;
+            state.ResetSpeedStats();
 
             bool segmented = threads > 1 && file.ExpectedSize >= SegmentedThresholdBytes;
             state.Mode = segmented ? (threads + " 线程") : "单线程";
@@ -116,6 +117,7 @@ namespace OfficeInstaller.Core
             // out. Watch the throughput and reconnect when it stays low; the
             // partial file is resumed with a Range request.
             int stallReconnects = 0;
+            bool useRelativeRule = true;
             bool watchdogEnabled = true;
             for (int attempt = 1; attempt <= MaxAttempts; )
             {
@@ -156,6 +158,12 @@ namespace OfficeInstaller.Core
                     request.Timeout = 30000;
                     request.ReadWriteTimeout = 120000;
                     request.KeepAlive = attempt == 1 && stallReconnects == 0;
+                    if (attempt > 1 || stallReconnects > 0)
+                    {
+                        // Force a brand-new connection: a pooled one may
+                        // already be throttled by the CDN/proxy.
+                        request.ConnectionGroupName = Guid.NewGuid().ToString("N");
+                    }
                     if (existing > 0)
                     {
                         request.AddRange(existing);
@@ -191,7 +199,8 @@ namespace OfficeInstaller.Core
                             long written = append ? existing : 0;
                             DateTime lastLog = DateTime.UtcNow;
                             SpeedWatchdog watchdog = watchdogEnabled
-                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, 1)
+                                ? new SpeedWatchdog(minSpeedKBps * 1024L, stallSeconds, state, 1,
+                                    useRelativeRule)
                                 : null;
                             Stopwatch readWatch = new Stopwatch();
 
@@ -251,14 +260,21 @@ namespace OfficeInstaller.Core
                 catch (StallException ex)
                 {
                     stallReconnects++;
-                    bool givingUp = stallReconnects >= MaxStallReconnects;
-                    if (givingUp)
+                    if (stallReconnects >= MaxStallReconnects * 2)
                     {
+                        // Several fresh connections all crawled: stop reconnecting
+                        // and let the transfer finish at the available speed.
                         watchdogEnabled = false;
                     }
-                    state.Status = givingUp
-                        ? "速度异常，已降速继续下载"
-                        : "速度异常，正在重连（" + stallReconnects + "/" + MaxStallReconnects + "）";
+                    else if (stallReconnects >= MaxStallReconnects)
+                    {
+                        // Reconnects did not restore speed; keep watching with the
+                        // absolute floor only.
+                        useRelativeRule = false;
+                    }
+                    state.Status = watchdogEnabled
+                        ? "速度异常，正在重连（" + Math.Min(stallReconnects, MaxStallReconnects) + "/" + MaxStallReconnects + "）"
+                        : "速度异常，已降速继续下载";
                     state.Emit(true);
                     log.Warn("链路低速，重连（" + stallReconnects + "）：" + file.RelativePath +
                              "，" + FormatSize((long)ex.BytesPerSecond) + "/s（阈值 " +
@@ -317,6 +333,7 @@ namespace OfficeInstaller.Core
             private readonly int _requiredSlowWindows;
             private readonly ProgressState _state;
             private readonly int _workers;
+            private readonly bool _useRelativeRule;
             private double _windowBytes;
             private double _windowSeconds;
             private int _slowWindows;
@@ -325,13 +342,15 @@ namespace OfficeInstaller.Core
             public long LastThreshold { get; private set; }
 
             public SpeedWatchdog(
-                long minBytesPerSecond, int stallSeconds, ProgressState state, int workers)
+                long minBytesPerSecond, int stallSeconds, ProgressState state, int workers,
+                bool useRelativeRule = true)
             {
                 _minBytesPerSecond = minBytesPerSecond;
                 _requiredSlowWindows = Math.Max(
                     MinSlowWindows, (int)Math.Ceiling(Math.Max(5, stallSeconds) / WindowSeconds));
                 _state = state;
                 _workers = Math.Max(1, workers);
+                _useRelativeRule = useRelativeRule;
             }
 
             public bool Add(int bytes, double readSeconds, out double rate)
@@ -351,7 +370,7 @@ namespace OfficeInstaller.Core
                 // fair share of the best aggregate speed is treated as stalled,
                 // even when the absolute floor is disabled.
                 long threshold = _minBytesPerSecond;
-                if (_state != null)
+                if (_useRelativeRule && _state != null)
                 {
                     long share = _state.PeakShare(_workers);
                     long relative = share / 3;
