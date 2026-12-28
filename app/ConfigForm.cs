@@ -124,6 +124,8 @@ namespace OfficeInstaller
         private readonly Logger _log;
         private readonly ToolTip _packageTip;
         private readonly ToolTip _hintTip;
+        private readonly ToolTip _balloonTip;
+        private bool _activationHintShown;
 
         public InstallConfig Result { get; private set; }
         public bool SaveOnly { get; private set; }
@@ -160,6 +162,17 @@ namespace OfficeInstaller
             _hintTip.InitialDelay = 300;
             _hintTip.ReshowDelay = 150;
             _hintTip.ShowAlways = true;
+
+            _balloonTip = new ToolTip();
+            _balloonTip.IsBalloon = true;
+            _balloonTip.ToolTipIcon = ToolTipIcon.Info;
+            _balloonTip.ToolTipTitle = "操作提示";
+            _balloonTip.AutoPopDelay = 7000;
+            _balloonTip.InitialDelay = 0;
+            _balloonTip.ReshowDelay = 0;
+            _balloonTip.ShowAlways = true;
+            _balloonTip.UseFading = true;
+            _balloonTip.UseAnimation = true;
 
             // Undocked + AutoSize inside a scrolling panel: rows that appear
             // later (Visio/Project) grow the panel instead of being clipped.
@@ -581,6 +594,14 @@ namespace OfficeInstaller
             tabs.Dock = DockStyle.Fill;
             tabs.TabPages.Add(installTab);
             tabs.TabPages.Add(activationTab);
+            tabs.SelectedIndexChanged += delegate
+            {
+                if (tabs.SelectedTab == _activationTab && !_activationHintShown)
+                {
+                    _activationHintShown = true;
+                    BeginInvoke(new Action(ShowActivationHintBalloon));
+                }
+            };
             Controls.Add(tabs);
 
             FlowLayoutPanel buttons = new FlowLayoutPanel();

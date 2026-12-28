@@ -22,12 +22,14 @@ namespace OfficeInstaller
             _keyStatus.Text = "在这里输入或粘贴产品密钥，然后点击「自动匹配适合的产品」。";
             _keyInput.Focus();
             _keyInput.SelectAll();
+            _activationHintShown = true;
             if (IsHandleCreated)
             {
                 BeginInvoke(new Action(delegate
                 {
                     _keyInput.Focus();
                     _keyInput.SelectAll();
+                    ShowActivationHintBalloon();
                 }));
             }
         }
@@ -166,6 +168,11 @@ namespace OfficeInstaller
                         UpdateKeyStatus();
                     }
                     _tabs.SelectedTab = _installTab;
+                    BeginInvoke(new Action(delegate
+                    {
+                        ShowBalloonHint(_product, "已匹配产品",
+                            "已根据密钥自动选择产品，确认无误后点击「开始安装」。");
+                    }));
                     return;
                 }
             }

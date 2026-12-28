@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace OfficeInstaller
@@ -57,6 +58,32 @@ namespace OfficeInstaller
             if (_hintTip != null && control != null)
             {
                 _hintTip.SetToolTip(control, text);
+            }
+        }
+
+        private void ShowActivationHintBalloon()
+        {
+            ShowBalloonHint(_keyInput, "填写产品密钥",
+                "在输入框粘贴 25 位产品密钥，然后点击下方「自动匹配适合的产品」即可自动选择版本。");
+        }
+
+        /// <summary>Windows 原生气球提示（类似 XP 大写锁定提示），用于主动引导。</summary>
+        private void ShowBalloonHint(Control anchor, string title, string text)
+        {
+            if (_balloonTip == null || anchor == null ||
+                !IsHandleCreated || !anchor.IsHandleCreated || !anchor.Visible)
+            {
+                return;
+            }
+            try
+            {
+                _balloonTip.ToolTipTitle = title;
+                _balloonTip.Show(text, anchor,
+                    new Point(anchor.Width / 2, anchor.Height / 2), 7000);
+            }
+            catch
+            {
+                // ToolTip may fail if the anchor is not visible yet.
             }
         }
     }
