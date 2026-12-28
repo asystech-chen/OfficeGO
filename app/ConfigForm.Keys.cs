@@ -83,6 +83,58 @@ namespace OfficeInstaller
 
             _kmsEnabled.Checked = true;
             _keyInput.Text = string.Empty;
+            AddOrReplaceQuickKey(key);
+        }
+
+        private static string ProductLabel(KeyLookupResult match)
+        {
+            return match.Status == KeyLookupStatus.Recognized
+                ? match.ProductName + "（" + (match.KeyType ?? "已识别") + "）"
+                : "未识别产品（格式正确，但不在产品表中）";
+        }
+
+        /// <summary>
+        /// 快捷按钮反复输入时保持幂等：同一产品已有密钥就替换/选中，
+        /// 不再重复追加或反复弹错。
+        /// </summary>
+        private void AddOrReplaceQuickKey(string key)
+        {
+            string canonical;
+            string digits;
+            if (ProductKeyFormat.Validate(key, out canonical, out digits) != null)
+            {
+                return;
+            }
+            KeyLookupResult match = QuickSetup.MatchKey(canonical);
+            if (match.Status != KeyLookupStatus.Recognized || match.AccountBound)
+            {
+                AddKeyEntry(key, true);
+                return;
+            }
+
+            string slot = ProductCatalog.KeySlot(match.ProductId);
+            string product = ProductLabel(match);
+            foreach (ListViewItem item in _keyList.Items)
+            {
+                KeyEntry existing = item.Tag as KeyEntry;
+                if (existing == null || slot == null ||
+                    !string.Equals(existing.Slot, slot, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                existing.Key = canonical;
+                existing.Product = product;
+                existing.Recognized = true;
+                item.Text = canonical;
+                item.SubItems[1].Text = product;
+                item.ToolTipText = product;
+                _keyList.SelectedItems.Clear();
+                item.Selected = true;
+                item.EnsureVisible();
+                _keyList.Invalidate();
+                return;
+            }
+
             AddKeyEntry(key, true);
         }
 
@@ -276,9 +328,7 @@ namespace OfficeInstaller
                 {
                     bool recognized = match.Status == KeyLookupStatus.Recognized;
                     string slot = recognized ? ProductCatalog.KeySlot(match.ProductId) : null;
-                    string product = recognized
-                        ? match.ProductName + "（" + (match.KeyType ?? "已识别") + "）"
-                        : "未识别产品（格式正确，但不在产品表中）";
+                    string product = ProductLabel(match);
                     foreach (ListViewItem item in _keyList.Items)
                     {
                         KeyEntry existing = item.Tag as KeyEntry;
@@ -288,8 +338,13 @@ namespace OfficeInstaller
                         }
                         if (string.Equals(existing.Key, canonical, StringComparison.OrdinalIgnoreCase))
                         {
-                            error = "该密钥已经在列表中。";
-                            break;
+                            // Already present: select it and treat as success
+                            // instead of adding another copy or showing an error.
+                            _keyList.SelectedItems.Clear();
+                            item.Selected = true;
+                            item.EnsureVisible();
+                            _keyList.Focus();
+                            return true;
                         }
                         if (slot != null &&
                             string.Equals(existing.Slot, slot, StringComparison.OrdinalIgnoreCase))
