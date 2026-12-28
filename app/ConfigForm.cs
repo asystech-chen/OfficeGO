@@ -664,9 +664,9 @@ namespace OfficeInstaller
             AddRow(aboutTable, ref aboutRow, "B站主页", aboutBili);
 
             LinkLabel aboutSite = new LinkLabel();
-            aboutSite.Text = "https://asystech.cn";
+            aboutSite.Text = "https://asystech.cn/pc/officego.html";
             aboutSite.AutoSize = true;
-            aboutSite.LinkClicked += delegate { OpenUrl("https://asystech.cn"); };
+            aboutSite.LinkClicked += delegate { OpenUrl("https://asystech.cn/pc/officego.html"); };
             AddRow(aboutTable, ref aboutRow, "官网", aboutSite);
 
             Label aboutCopyright = new Label();
