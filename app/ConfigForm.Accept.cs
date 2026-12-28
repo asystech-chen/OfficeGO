@@ -191,6 +191,12 @@ namespace OfficeInstaller
             table.Controls.Add(text, 0, row);
 
             control.Margin = new Padding(0, 4, 0, 4);
+            if (control is ComboBox || control is TextBox || control is CheckedListBox)
+            {
+                // Follow the window width; CompactTableWidth keeps the design
+                // width as the minimum so shrinking falls back to scrolling.
+                control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            }
             table.Controls.Add(control, 1, row);
             table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             table.RowCount = row + 1;

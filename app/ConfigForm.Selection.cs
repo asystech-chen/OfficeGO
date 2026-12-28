@@ -655,6 +655,13 @@ namespace OfficeInstaller
             _components.ColumnWidth = Math.Max(
                 MeasureColumnWidth(_components, AllComponents, Scale(120)),
                 MeasureColumnWidth(_components, new[] { OnlyAddonsOption }, Scale(120)));
+
+            // Design (compact) width: label column + widest control (480)
+            // + table padding, all already scaled above. Avoids measuring
+            // controls after the grid has stretched them to the window.
+            _compactWidthInstall = (int)_table.ColumnStyles[0].Width + Scale(480) + _table.Padding.Horizontal;
+            _compactWidthActivation = _activationTable == null ? 0
+                : (int)_activationTable.ColumnStyles[0].Width + Scale(480) + _activationTable.Padding.Horizontal;
         }
 
         private void ScaleControlMetrics(Control parent, float scale)
@@ -718,7 +725,11 @@ namespace OfficeInstaller
                 int width = child.Width;
                 if (child is FlowLayoutPanel && child.AutoSize)
                 {
-                    width = Math.Max(width, child.PreferredSize.Width);
+                    width = child.PreferredSize.Width;
+                    if (child.MaximumSize.Width > 0 && width > child.MaximumSize.Width)
+                    {
+                        width = child.MaximumSize.Width;
+                    }
                 }
                 if (width > right)
                 {
@@ -765,24 +776,40 @@ namespace OfficeInstaller
                 return;
             }
 
-            // Keep the table compact; when the window is narrower than the
-            // content, the scroll panel shows a horizontal scrollbar instead
-            // of squeezing the label column.
-            int width = CompactTableWidth(table);
+            int minimum = CompactWidthFor(table);
+            if (minimum <= 0)
+            {
+                minimum = CompactTableWidth(table);
+            }
+
+            int height = table.GetPreferredSize(new Size(minimum, 0)).Height;
+            int width = Math.Max(minimum, available);
+            if (height > scroll.ClientSize.Height && width > minimum)
+            {
+                // Leave room for the vertical scrollbar so it does not
+                // trigger an unnecessary horizontal one.
+                width = Math.Max(minimum,
+                    available - SystemInformation.VerticalScrollBarWidth - 2);
+            }
             if (table.Width != width)
             {
                 table.Width = width;
             }
 
-            int height = table.GetPreferredSize(new Size(width, 0)).Height;
+            height = table.GetPreferredSize(new Size(width, 0)).Height;
             if (table.Height != height)
             {
                 table.Height = height;
             }
 
-            // Make the horizontal extent explicit; otherwise a narrow window
-            // clips the right side without offering a scrollbar.
-            scroll.AutoScrollMinSize = new Size(width, 0);
+            // The design (compact) width is the horizontal extent; a narrow
+            // window scrolls instead of squeezing the label column.
+            scroll.AutoScrollMinSize = new Size(minimum, 0);
+        }
+
+        private int CompactWidthFor(TableLayoutPanel table)
+        {
+            return table == _activationTable ? _compactWidthActivation : _compactWidthInstall;
         }
 
         /// <summary>
@@ -815,27 +842,23 @@ namespace OfficeInstaller
             int scrollbar = SystemInformation.VerticalScrollBarWidth + 2;
 
             int tabMargin = (int)Math.Round(8 * _dpiScale);
-            int preferredWidth = CompactTableWidth() + scrollbar + tabMargin;
+            int installCompact = _compactWidthInstall > 0
+                ? _compactWidthInstall : CompactTableWidth(_table);
+            int activationCompact = _activationTable == null ? 0
+                : (_compactWidthActivation > 0
+                    ? _compactWidthActivation : CompactTableWidth(_activationTable));
+            int compactWidth = Math.Max(installCompact, activationCompact);
+            int preferredWidth = compactWidth + scrollbar + tabMargin;
             int maxWidth = Math.Max(480, (int)(work.Width * 0.9) - chromeWidth);
             int width = _userSized ? ClientSize.Width : preferredWidth;
             width = Math.Max(MinimumSize.Width, Math.Min(width, maxWidth));
 
-            int tableWidth = CompactTableWidth();
-            _table.Width = tableWidth;
-            _table.Height = _table.GetPreferredSize(new Size(tableWidth, 0)).Height;
-            if (_activationTable != null)
-            {
-                _activationTable.Width = CompactTableWidth(_activationTable);
-                _activationTable.Height = _activationTable.GetPreferredSize(
-                    new Size(_activationTable.Width, 0)).Height;
-            }
+            int installHeight = _table.GetPreferredSize(new Size(installCompact, 0)).Height;
+            int activationHeight = _activationTable == null ? 0
+                : _activationTable.GetPreferredSize(new Size(activationCompact, 0)).Height;
 
             LayoutButtons(width);
-            int content = _table.Height;
-            if (_activationTable != null && _activationTable.Height > content)
-            {
-                content = _activationTable.Height;
-            }
+            int content = Math.Max(installHeight, activationHeight);
             int tabChrome = _tabs == null
                 ? 0
                 : _tabs.ItemSize.Height + (int)Math.Round(10 * _dpiScale);
@@ -848,6 +871,7 @@ namespace OfficeInstaller
             {
                 ClientSize = new Size(width, height);
             }
+            LayoutTable();
         }
 
         private static bool StartsWith(string value, string prefix)

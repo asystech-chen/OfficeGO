@@ -83,6 +83,8 @@ namespace OfficeInstaller
         private TableLayoutPanel _quickBar;
         private bool _userSized;
         private float _dpiScale = 1f;
+        private int _compactWidthInstall;
+        private int _compactWidthActivation;
         private readonly Dictionary<Control, Padding> _designMargins = new Dictionary<Control, Padding>();
         private readonly Dictionary<Control, Padding> _designPaddings = new Dictionary<Control, Padding>();
         private const int DesignMinWidth = 680;
