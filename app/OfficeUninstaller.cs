@@ -107,6 +107,11 @@ namespace OfficeInstaller
                     DeleteTask(task, log);
                 }
                 FixOseService(log);
+                if (clean)
+                {
+                    // Licenses and OSPP keys must be cleared while Office files exist.
+                    CleanActivationInfo(log);
+                }
                 List<KeyValuePair<string, string>> c2rPackages = ReadC2RPackageInfo();
                 // Unpin shortcuts while their targets are still valid.
                 DeleteShortcuts(log);
@@ -560,8 +565,9 @@ namespace OfficeInstaller
                 DeleteTask(task, log);
             }
 
-            CleanLicenses(log);
+            CleanActivationInfo(log);
             CleanSspRegistry(log);
+            ClearOfficeUserSettings(log);
 
             DeleteClickToRunRegistry(log);
             DeleteArpEntries(log);
@@ -569,6 +575,7 @@ namespace OfficeInstaller
             RegWipe(log);
             DeleteShortcuts(log);
             DeleteFiles(log, problems);
+            RefreshDesktop(log);
 
             log.Info("彻底清理结束");
         }
@@ -926,6 +933,7 @@ namespace OfficeInstaller
             {
                 ScanShortcuts(root, log, visited);
             }
+            RefreshDesktop(log);
         }
 
         private static string ProfilesDirectory()

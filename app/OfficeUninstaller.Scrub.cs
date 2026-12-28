@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 using OfficeInstaller.Core;
@@ -1196,6 +1197,221 @@ namespace OfficeInstaller
             catch
             {
                 // Best effort.
+            }
+        }
+
+        // ---- activation info: keys, vNext licenses, HKCU settings ----
+
+        /// <summary>Clean all Office activation info: SPP licenses, OSPP keys, vNext cache, SSP registry.</summary>
+        private static void CleanActivationInfo(Logger log)
+        {
+            CleanLicenses(log);
+            UninstallOsppKeys(log);
+            DeleteVNextLicenseFolders(log);
+        }
+
+        private static string FindOsppVbs()
+        {
+            foreach (string pf in new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+            })
+            {
+                if (string.IsNullOrEmpty(pf))
+                {
+                    continue;
+                }
+                foreach (string sub in new[]
+                {
+                    @"Microsoft Office\root\Office16", @"Microsoft Office\Office16",
+                    @"Microsoft Office\root\Office15", @"Microsoft Office\Office15"
+                })
+                {
+                    string path = Path.Combine(pf, sub, "OSPP.VBS");
+                    if (File.Exists(path))
+                    {
+                        return path;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Removes Office product keys via OSPP.VBS (the same thing OTP's activation cleanup does).</summary>
+        private static void UninstallOsppKeys(Logger log)
+        {
+            string ospp = FindOsppVbs();
+            if (string.IsNullOrEmpty(ospp))
+            {
+                log.Debug("未找到 OSPP.VBS，跳过 ospp 密钥清理");
+                return;
+            }
+            try
+            {
+                string output = RunProcessCapture("cscript.exe", "//nologo \"" + ospp + "\" /dstatus", log);
+                if (string.IsNullOrEmpty(output))
+                {
+                    return;
+                }
+                List<string> keys = new List<string>();
+                foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string line = rawLine.Trim();
+                    int colon = line.LastIndexOf(':');
+                    if (colon < 0 || colon + 1 >= line.Length)
+                    {
+                        continue;
+                    }
+                    string tail = line.Substring(colon + 1).Trim();
+                    if (tail.Length != 5)
+                    {
+                        continue;
+                    }
+                    bool alnum = true;
+                    foreach (char c in tail)
+                    {
+                        if (!char.IsLetterOrDigit(c))
+                        {
+                            alnum = false;
+                            break;
+                        }
+                    }
+                    if (!alnum)
+                    {
+                        continue;
+                    }
+                    string lower = line.ToLowerInvariant();
+                    bool keyLine = lower.Contains("key") || line.Contains("密钥") ||
+                                   lower.Contains("schlüssel") || lower.Contains("clave") ||
+                                   lower.Contains("chiave") || lower.Contains("clé") ||
+                                   lower.Contains("klucz") || lower.Contains("ключ") ||
+                                   line.Contains("鍵") || line.Contains("キー");
+                    if (!keyLine || keys.Contains(tail))
+                    {
+                        continue;
+                    }
+                    keys.Add(tail);
+                }
+                foreach (string key in keys)
+                {
+                    RunProcess("cscript.exe", "//nologo \"" + ospp + "\" /unpkey:" + key, log, 60000);
+                    log.Info("已卸载 Office 产品密钥: " + key);
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Warn("ospp 密钥清理失败: " + ex.Message);
+            }
+        }
+
+        /// <summary>Deletes the vNext license cache for every user profile.</summary>
+        private static void DeleteVNextLicenseFolders(Logger log)
+        {
+            try
+            {
+                string profiles = ProfilesDirectory();
+                if (!string.IsNullOrEmpty(profiles) && Directory.Exists(profiles))
+                {
+                    foreach (string dir in Directory.GetDirectories(profiles))
+                    {
+                        string licenses = Path.Combine(dir, "AppData", "Local", "Microsoft", "Office", "Licenses");
+                        try
+                        {
+                            if (Directory.Exists(licenses))
+                            {
+                                Directory.Delete(licenses, true);
+                                log.Info("删除 vNext 许可证缓存: " + licenses);
+                            }
+                        }
+                        catch
+                        {
+                            // Best effort.
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Best effort.
+            }
+        }
+
+        /// <summary>Removes the current user's Office application settings (HKCU\Software\Microsoft\Office\16.0/15.0).</summary>
+        private static void ClearOfficeUserSettings(Logger log)
+        {
+            foreach (string path in new[]
+            {
+                @"Software\Microsoft\Office\16.0",
+                @"Software\Microsoft\Office\15.0",
+                @"Software\Microsoft\Office\ClickToRun"
+            })
+            {
+                DeleteRegKey(RegistryHive.CurrentUser, RegistryView.Registry64, path, log);
+            }
+            log.Info("已清理当前用户的 Office 应用设置");
+        }
+
+        // ---- Explorer desktop refresh ----
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHChangeNotify")]
+        private static extern void SHChangeNotifyPath(uint wEventId, uint uFlags, string dwItem1, string dwItem2);
+
+        [DllImport("shell32.dll", EntryPoint = "SHChangeNotify")]
+        private static extern void SHChangeNotifyId(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        private const uint ShcneUpdateDir = 0x00001000;
+        private const uint ShcneAssocChanged = 0x08000000;
+        private const uint ShcnfIdList = 0x0000;
+        private const uint ShcnfPathW = 0x0005;
+        private const uint ShcnfFlush = 0x1000;
+
+        /// <summary>Tell Explorer the desktop contents changed so removed icons vanish without F5.</summary>
+        private static void RefreshDesktop(Logger log)
+        {
+            try
+            {
+                foreach (string desktop in new[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+                })
+                {
+                    if (!string.IsNullOrEmpty(desktop) && Directory.Exists(desktop))
+                    {
+                        SHChangeNotifyPath(ShcneUpdateDir, ShcnfPathW | ShcnfFlush, desktop, null);
+                    }
+                }
+                SHChangeNotifyId(ShcneAssocChanged, ShcnfIdList, IntPtr.Zero, IntPtr.Zero);
+                log.Debug("已通知资源管理器刷新桌面");
+            }
+            catch (Exception ex)
+            {
+                log.Debug("刷新桌面失败: " + ex.Message);
+            }
+        }
+
+        private static string RunProcessCapture(string fileName, string arguments, Logger log)
+        {
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo(fileName, arguments);
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                info.RedirectStandardOutput = true;
+                info.RedirectStandardError = true;
+                using (Process process = Process.Start(info))
+                {
+                    string stdout = process.StandardOutput.ReadToEnd();
+                    string stderr = process.StandardError.ReadToEnd();
+                    process.WaitForExit(60000);
+                    return stdout + stderr;
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Debug("运行失败: " + fileName + " | " + ex.Message);
+                return null;
             }
         }
 
