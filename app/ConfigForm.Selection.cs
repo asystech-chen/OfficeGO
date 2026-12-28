@@ -628,6 +628,15 @@ namespace OfficeInstaller
             {
                 _uninstallInfo.MaximumSize = new Size(Scale(480), 0);
             }
+            if (_aboutIcon != null)
+            {
+                _aboutIcon.Size = new Size(Scale(64), Scale(64));
+            }
+            if (_aboutDesc != null)
+            {
+                _aboutDesc.MaximumSize = new Size(Scale(460), 0);
+            }
+
             foreach (TableLayoutPanel grid in new[] { _table, _activationTable, _uninstallTable })
             {
                 if (grid == null)

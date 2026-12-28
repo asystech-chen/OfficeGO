@@ -63,8 +63,6 @@ namespace OfficeInstaller
         private Button _uninstallNormalButton;
         private Button _uninstallCleanButton;
         private CheckBox _uninstallAllCheck;
-        private Panel _aboutCard;
-        private Panel _aboutDivider;
         private PictureBox _aboutIcon;
         private Label _aboutName;
         private Label _aboutVersion;
@@ -647,16 +645,10 @@ namespace OfficeInstaller
             uninstallTab.UseVisualStyleBackColor = true;
             uninstallTab.Controls.Add(uninstallScroll);
 
-            // 关于页：白底卡片——左侧图标 + 产品名/标语/版本，分隔线，简介，链接与版权。
-            Panel aboutCard = new Panel();
-            aboutCard.BackColor = Color.White;
-            aboutCard.BorderStyle = BorderStyle.FixedSingle;
-            _aboutCard = aboutCard;
-
+            // 关于页：居中名片式布局（图标 / 名称 / 版本 / 一句话 / 说明 / 链接 / 版权）。
             PictureBox aboutIcon = new PictureBox();
             aboutIcon.Size = new Size(64, 64);
             aboutIcon.SizeMode = PictureBoxSizeMode.Zoom;
-            aboutIcon.BackColor = Color.Transparent;
             try
             {
                 using (Stream iconStream = typeof(ConfigForm).Assembly.GetManifestResourceStream("OfficeGO.officego-icon.png"))
@@ -686,53 +678,42 @@ namespace OfficeInstaller
 
             Label aboutName = new Label();
             aboutName.Text = "OfficeGO";
-            aboutName.Font = new Font("Microsoft YaHei UI", 20F, FontStyle.Bold);
+            aboutName.Font = new Font("Microsoft YaHei UI", 18F, FontStyle.Bold);
             aboutName.AutoSize = true;
-            aboutName.BackColor = Color.Transparent;
             _aboutName = aboutName;
-
-            Label aboutTagline = new Label();
-            aboutTagline.Text = "极轻量的 Office 部署与清理工具";
-            aboutTagline.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Regular);
-            aboutTagline.ForeColor = Color.FromArgb(90, 90, 90);
-            aboutTagline.AutoSize = true;
-            aboutTagline.BackColor = Color.Transparent;
-            _aboutTagline = aboutTagline;
 
             Version appVersion = typeof(ConfigForm).Assembly.GetName().Version;
             Label aboutVersion = new Label();
             aboutVersion.Text = "版本 " + (appVersion == null
-                ? "0.8.3"
+                ? "0.8.1"
                 : appVersion.Major + "." + appVersion.Minor + "." + appVersion.Build);
-            aboutVersion.ForeColor = Color.FromArgb(120, 120, 120);
+            aboutVersion.ForeColor = Color.FromArgb(110, 110, 110);
             aboutVersion.AutoSize = true;
-            aboutVersion.BackColor = Color.Transparent;
             _aboutVersion = aboutVersion;
 
-            Panel aboutDivider = new Panel();
-            aboutDivider.BackColor = Color.FromArgb(228, 228, 228);
-            aboutDivider.Height = 1;
-            _aboutDivider = aboutDivider;
+            Label aboutTagline = new Label();
+            aboutTagline.Text = "极轻量的 Office 部署与清理工具";
+            aboutTagline.AutoSize = true;
+            _aboutTagline = aboutTagline;
 
             Label aboutDesc = new Label();
             aboutDesc.Text = "OfficeGO 是一款极轻量的 Office 部署和清理工具，可以进行高度自定义的 Office 下载、安装、激活工作，" +
                              "从微软官方 CDN 下载官方原版 Office 安装包并调用自带的安装器进行安装。同时也支持彻底卸载 Office。";
             aboutDesc.AutoSize = true;
-            aboutDesc.ForeColor = Color.FromArgb(60, 60, 60);
-            aboutDesc.BackColor = Color.Transparent;
+            aboutDesc.MaximumSize = new Size(460, 0);
+            aboutDesc.TextAlign = ContentAlignment.MiddleCenter;
+            aboutDesc.ForeColor = Color.FromArgb(90, 90, 90);
             _aboutDesc = aboutDesc;
 
             LinkLabel aboutBili = new LinkLabel();
             aboutBili.Text = "B站主页";
             aboutBili.AutoSize = true;
-            aboutBili.BackColor = Color.Transparent;
             aboutBili.LinkClicked += delegate { OpenUrl("https://space.bilibili.com/1052798387"); };
             _aboutBili = aboutBili;
 
             LinkLabel aboutSite = new LinkLabel();
             aboutSite.Text = "官网";
             aboutSite.AutoSize = true;
-            aboutSite.BackColor = Color.Transparent;
             aboutSite.LinkClicked += delegate { OpenUrl("https://asystech.cn/pc/officego.html"); };
             _aboutSite = aboutSite;
 
@@ -740,24 +721,20 @@ namespace OfficeInstaller
             aboutCopyright.Text = "© 2026 ASYS科技";
             aboutCopyright.ForeColor = Color.FromArgb(140, 140, 140);
             aboutCopyright.AutoSize = true;
-            aboutCopyright.BackColor = Color.Transparent;
             _aboutCopyright = aboutCopyright;
-
-            aboutCard.Controls.Add(aboutIcon);
-            aboutCard.Controls.Add(aboutName);
-            aboutCard.Controls.Add(aboutTagline);
-            aboutCard.Controls.Add(aboutVersion);
-            aboutCard.Controls.Add(aboutDivider);
-            aboutCard.Controls.Add(aboutDesc);
-            aboutCard.Controls.Add(aboutBili);
-            aboutCard.Controls.Add(aboutSite);
-            aboutCard.Controls.Add(aboutCopyright);
 
             TabPage aboutTab = new TabPage("关于");
             _aboutTab = aboutTab;
             aboutTab.UseVisualStyleBackColor = true;
             aboutTab.AutoScroll = true;
-            aboutTab.Controls.Add(aboutCard);
+            aboutTab.Controls.Add(aboutIcon);
+            aboutTab.Controls.Add(aboutName);
+            aboutTab.Controls.Add(aboutVersion);
+            aboutTab.Controls.Add(aboutTagline);
+            aboutTab.Controls.Add(aboutDesc);
+            aboutTab.Controls.Add(aboutBili);
+            aboutTab.Controls.Add(aboutSite);
+            aboutTab.Controls.Add(aboutCopyright);
             aboutTab.Resize += delegate { LayoutAboutTab(); };
 
             TabControl tabs = new TabControl();
@@ -913,10 +890,10 @@ namespace OfficeInstaller
             };
         }
 
-        /// <summary>Positions the About card and its contents for the current tab size.</summary>
+        /// <summary>Centres the About page's brand card inside the tab.</summary>
         private void LayoutAboutTab()
         {
-            if (_aboutTab == null || _aboutTab.IsDisposed || _aboutCard == null)
+            if (_aboutTab == null || _aboutTab.IsDisposed)
             {
                 return;
             }
@@ -931,63 +908,47 @@ namespace OfficeInstaller
                 return (int)Math.Round(value * scale);
             }
 
-            int outer = S(18);
-            int cardWidth = Math.Min(S(560), Math.Max(S(320), width - outer * 2));
-            int inner = cardWidth - S(40);
-
-            // 头部：左侧图标，右侧名称 / 标语 / 版本
+            int y = S(26);
             if (_aboutIcon != null)
             {
-                _aboutIcon.Size = new Size(S(64), S(64));
-                _aboutIcon.Location = new Point(S(20), S(20));
+                _aboutIcon.Location = new Point(Math.Max(0, (width - _aboutIcon.Width) / 2), y);
+                y += _aboutIcon.Height + S(10);
             }
-            int textX = S(20) + S(64) + S(16);
             if (_aboutName != null)
             {
-                _aboutName.Location = new Point(textX, S(20));
-            }
-            if (_aboutTagline != null)
-            {
-                _aboutTagline.Location = new Point(textX + 2, S(58));
+                _aboutName.Location = new Point(Math.Max(0, (width - _aboutName.Width) / 2), y);
+                y += _aboutName.Height + S(2);
             }
             if (_aboutVersion != null)
             {
-                _aboutVersion.Location = new Point(
-                    Math.Max(S(20), cardWidth - S(20) - _aboutVersion.Width), S(24));
+                _aboutVersion.Location = new Point(Math.Max(0, (width - _aboutVersion.Width) / 2), y);
+                y += _aboutVersion.Height + S(12);
             }
-
-            int lineY = S(100);
-            if (_aboutDivider != null)
+            if (_aboutTagline != null)
             {
-                _aboutDivider.Location = new Point(S(20), lineY);
-                _aboutDivider.Size = new Size(inner, 1);
+                _aboutTagline.Location = new Point(Math.Max(0, (width - _aboutTagline.Width) / 2), y);
+                y += _aboutTagline.Height + S(8);
             }
-
-            int y = lineY + S(16);
             if (_aboutDesc != null)
             {
-                _aboutDesc.MaximumSize = new Size(inner, 0);
-                _aboutDesc.Location = new Point(S(20), y);
+                _aboutDesc.Location = new Point(Math.Max(0, (width - _aboutDesc.Width) / 2), y);
                 y += _aboutDesc.Height + S(14);
             }
             if (_aboutBili != null && _aboutSite != null)
             {
-                _aboutBili.Location = new Point(S(20), y);
-                _aboutSite.Location = new Point(S(20) + _aboutBili.Width + S(18), y);
-                y += Math.Max(_aboutBili.Height, _aboutSite.Height);
+                int gap = S(18);
+                int total = _aboutBili.Width + gap + _aboutSite.Width;
+                int x = Math.Max(0, (width - total) / 2);
+                _aboutBili.Location = new Point(x, y);
+                _aboutSite.Location = new Point(x + _aboutBili.Width + gap, y);
+                y += Math.Max(_aboutBili.Height, _aboutSite.Height) + S(22);
             }
             if (_aboutCopyright != null)
             {
-                y += S(10);
-                _aboutCopyright.Location = new Point(
-                    Math.Max(S(20), cardWidth - S(20) - _aboutCopyright.Width), y);
-                y += _aboutCopyright.Height;
+                _aboutCopyright.Location = new Point(Math.Max(0, (width - _aboutCopyright.Width) / 2), y);
+                y += _aboutCopyright.Height + S(18);
             }
-
-            int cardHeight = y + S(18);
-            _aboutCard.Location = new Point(Math.Max(0, (width - cardWidth) / 2), S(14));
-            _aboutCard.Size = new Size(cardWidth, cardHeight);
-            _aboutTab.AutoScrollMinSize = new Size(0, S(14) + cardHeight + S(16));
+            _aboutTab.AutoScrollMinSize = new Size(0, y);
         }
 
         private static TableLayoutPanel NewConfigTable()
