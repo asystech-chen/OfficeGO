@@ -233,6 +233,12 @@ FailOnActivationError=False
 
 ---
 
+## 许可证
+
+本项目采用 [GNU General Public License v3.0](LICENSE)（GPL-3.0）。
+
+---
+
 ## 作者
 
 ASYS科技
