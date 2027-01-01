@@ -9,3 +9,6 @@ pidgenx.zip
 
 # 项目记忆（本地保留，不入库）
 .office-installer-memory/
+
+# 内部协作规则（本地保留，不入库）
+AGENTS.md
